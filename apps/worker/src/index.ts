@@ -12,10 +12,58 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-PulseDesk-Client",
 };
 
+const SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "DENY",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+};
+
+const HTML_CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self' data:",
+  "connect-src 'self' http://127.0.0.1:3001 http://localhost:3001",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="16" fill="#047857"/><path d="M10 34h11.5L28 17.5 36.5 47 43 34H54" stroke="#ECFDF5" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+function applySecurityHeaders(response: Response, includeHtmlCsp = false): Response {
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    headers.set(key, value);
+  }
+  if (includeHtmlCsp) {
+    headers.set("Content-Security-Policy", HTML_CONTENT_SECURITY_POLICY);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function faviconResponse(): Response {
+  return new Response(FAVICON_SVG, {
+    status: 200,
+    headers: {
+      ...SECURITY_HEADERS,
+      "Content-Type": "image/svg+xml; charset=utf-8",
+      "Cache-Control": "public, max-age=86400",
+    },
+  });
+}
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
+      ...SECURITY_HEADERS,
       ...CORS_HEADERS,
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
@@ -45,7 +93,7 @@ export function createSandboxWorkerApp(engine = new SandboxFiberEngine()) {
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
 
     if (method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
+      return new Response(null, { status: 204, headers: { ...SECURITY_HEADERS, ...CORS_HEADERS } });
     }
 
     try {
@@ -88,6 +136,7 @@ export function createSandboxWorkerApp(engine = new SandboxFiberEngine()) {
         return new Response(payload, {
           status: 200,
           headers: {
+            ...SECURITY_HEADERS,
             ...CORS_HEADERS,
             "Content-Type": "text/event-stream; charset=utf-8",
             "Cache-Control": "no-cache, no-transform",
@@ -224,11 +273,21 @@ export function createSandboxWorkerApp(engine = new SandboxFiberEngine()) {
     engine,
     async fetch(request: Request, env?: WorkerEnv): Promise<Response> {
       const url = new URL(request.url);
+      if (url.pathname === "/favicon.ico" || url.pathname === "/favicon.svg") {
+        return faviconResponse();
+      }
       if (url.pathname.startsWith("/api/") || url.pathname === "/health") {
         return handleApi(request);
       }
       if (env?.ASSETS) {
-        return env.ASSETS.fetch(request);
+        const assetRes = await env.ASSETS.fetch(request);
+        const contentType = assetRes.headers.get("content-type") ?? "";
+        const isHtml =
+          contentType.includes("text/html") ||
+          url.pathname === "/" ||
+          url.pathname === "/index.html" ||
+          !url.pathname.includes(".");
+        return applySecurityHeaders(assetRes, isHtml);
       }
       return jsonResponse(
         {
@@ -242,10 +301,17 @@ export function createSandboxWorkerApp(engine = new SandboxFiberEngine()) {
   };
 }
 
-const defaultApp = createSandboxWorkerApp();
+let defaultApp: ReturnType<typeof createSandboxWorkerApp> | null = null;
+
+function getDefaultApp(): ReturnType<typeof createSandboxWorkerApp> {
+  if (!defaultApp) {
+    defaultApp = createSandboxWorkerApp();
+  }
+  return defaultApp;
+}
 
 export default {
   fetch(request: Request, env: WorkerEnv): Promise<Response> {
-    return defaultApp.fetch(request, env);
+    return getDefaultApp().fetch(request, env);
   },
 };

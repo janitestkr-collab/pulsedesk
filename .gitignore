@@ -5,3 +5,4 @@ dist/
 .wrangler/
 *.tsbuildinfo
 .DS_Store
+docs/*.mp4

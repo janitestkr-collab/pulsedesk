@@ -89,13 +89,19 @@ export function FiberProofDrawer({
         onClick={onOpen}
         aria-expanded={open}
         aria-controls="fiber-proof-drawer"
+        aria-label={
+          isLive
+            ? `Open Fiber Live Inspector (Live Rail, ${auditEvents.length} events)`
+            : `Open Fiber Live Inspector (Pudge Testnet Proof, ${auditEvents.length} events)`
+        }
       >
         <span className="inspector-fab-dot" aria-hidden="true" />
-        <Activity size={15} aria-hidden="true" />
-        <span>
-          {isLive
-            ? "Fiber Live Inspector · Live Rail"
-            : "Fiber Live Inspector · Pudge Testnet Proof"}
+        <Activity size={14} aria-hidden="true" />
+        <span className="inspector-fab-label-desktop">
+          {isLive ? "Fiber Live" : "Fiber Inspector"}
+        </span>
+        <span className="inspector-fab-label-mobile">
+          {isLive ? "Live Proof" : "Fiber Proof"}
         </span>
         <span className="inspector-fab-count tabular">{auditEvents.length}</span>
       </button>
@@ -103,6 +109,8 @@ export function FiberProofDrawer({
       <dialog
         ref={dialogRef}
         id="fiber-proof-drawer"
+        role="dialog"
+        aria-modal="true"
         className="inspector-dialog"
         aria-labelledby="inspector-drawer-title"
         onCancel={(event) => {

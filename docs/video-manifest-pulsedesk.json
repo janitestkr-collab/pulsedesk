@@ -1,0 +1,151 @@
+{
+  "project": {
+    "title": "PulseDesk",
+    "short_title": "PulseDesk",
+    "subtitle": "Zero-Custody, Pay-Per-30s Live Expert Desk on Nervos Fiber",
+    "bg_color": "#FAFAF9",
+    "accent_color": "#047857",
+    "url": "pulsedesk.quiet-ledger-27a12e8884b5.workers.dev",
+    "cta": "Live Pudge Testnet Verified · Built on Nervos Fiber Network"
+  },
+  "chapters": [
+    "Discovery",
+    "Hold Auto-Refund",
+    "Live Streaming",
+    "Receipt & Proof"
+  ],
+  "audio": {
+    "voice": "en-US-AriaNeural",
+    "rate": "+9%",
+    "pitch": "+0Hz",
+    "bgm_style": "uplifting_tech",
+    "bgm_volume_db": -17.5,
+    "duck_threshold": 0.018,
+    "duck_ratio": 6.5,
+    "target_lufs": -14.0
+  },
+  "subtitles": {
+    "font_size": 34,
+    "margin_v": 24,
+    "max_chars_per_line": 46
+  },
+  "scenes": [
+    {
+      "type": "title_card",
+      "title": "PulseDesk",
+      "subtitle": "Zero-Custody, Pay-Per-30s Live Expert Desk on Nervos Fiber",
+      "highlights": [
+        "Zero-Custody Hold Invoices",
+        "30-Second Live Streaming",
+        "Real fnn v0.10.1 Pudge Nodes"
+      ],
+      "show_chapter_bar": false,
+      "min_duration": 4.5,
+      "narration_lead": 0.22,
+      "narration_tail": 0.30,
+      "transition": "fade",
+      "transition_duration": 0.35,
+      "narration": "PulseDesk: pay-per-30-second live expert sessions, built on Nervos Fiber.",
+      "sfx": [
+        { "name": "chime", "at": 0.15, "volume_db": -16.5 }
+      ]
+    },
+    {
+      "type": "live_capture",
+      "chapter": "Discovery",
+      "existing_video": "F:\\AutonomousWork\\pulsedesk-video\\clips\\scene_01.mp4",
+      "zooms": [],
+      "show_chapter_bar": true,
+      "min_duration": 17.5,
+      "narration_lead": 0.25,
+      "narration_tail": 0.32,
+      "transition": "fade",
+      "transition_duration": 0.35,
+      "narration": "Tutoring platforms take 28% and delay payouts for weeks, while Stripe's $0.30 floor breaks 30-second billing. PulseDesk connects live to real Pudge Testnet Fiber nodes with zero platform custody and protected 2-minute deposits. Let's reserve Dina Kusuma in Jakarta.",
+      "sfx": [
+        { "name": "whoosh", "at": 0.05, "volume_db": -18.0 },
+        { "name": "click", "at": 7.50, "volume_db": -15.5 },
+        { "name": "click", "at": 17.90, "volume_db": -15.5 }
+      ]
+    },
+    {
+      "type": "live_capture",
+      "chapter": "Hold Auto-Refund",
+      "existing_video": "F:\\AutonomousWork\\pulsedesk-video\\clips\\scene_02.mp4",
+      "zooms": [],
+      "show_chapter_bar": true,
+      "min_duration": 21.0,
+      "narration_lead": 0.25,
+      "narration_tail": 0.32,
+      "transition": "fade",
+      "transition_duration": 0.35,
+      "narration": "First, zero-custody buyer protection live on Fiber. Locking a deposit opens a Hold Invoice from node A to node B. The $1.50 stays held in an inflight HTLC, never charged yet. If the expert no-shows, one click cancels it on Pudge Testnet: 100% refunded in milliseconds, zero fees, zero support tickets.",
+      "sfx": [
+        { "name": "whoosh", "at": 0.05, "volume_db": -18.0 },
+        { "name": "click", "at": 4.90, "volume_db": -15.5 },
+        { "name": "click", "at": 14.95, "volume_db": -15.5 },
+        { "name": "chime", "at": 15.80, "volume_db": -15.5 }
+      ]
+    },
+    {
+      "type": "live_capture",
+      "chapter": "Live Streaming",
+      "existing_video": "F:\\AutonomousWork\\pulsedesk-video\\clips\\scene_03.mp4",
+      "zooms": [],
+      "show_chapter_bar": true,
+      "min_duration": 27.5,
+      "narration_lead": 0.25,
+      "narration_tail": 0.32,
+      "transition": "fade",
+      "transition_duration": 0.35,
+      "narration": "Now let's run a live session. We lock a protected deposit, and when Dina joins, settle invoice reveals the preimage in under 150 milliseconds. In Fast 5-Second Demo mode, real $0.30 Fiber slices stream live while we collaborate. Watch remaining budget and expert earnings update live. If the link drops, Auto-Disconnect freezes billing at $0 for dead air. Let's end the session.",
+      "sfx": [
+        { "name": "whoosh", "at": 0.05, "volume_db": -18.0 },
+        { "name": "click", "at": 2.30, "volume_db": -15.5 },
+        { "name": "chime", "at": 5.30, "volume_db": -16.0 },
+        { "name": "click", "at": 8.00, "volume_db": -15.5 },
+        { "name": "alert", "at": 21.50, "volume_db": -17.0 },
+        { "name": "click", "at": 26.80, "volume_db": -15.5 }
+      ]
+    },
+    {
+      "type": "live_capture",
+      "chapter": "Receipt & Proof",
+      "existing_video": "F:\\AutonomousWork\\pulsedesk-video\\clips\\scene_04.mp4",
+      "zooms": [],
+      "show_chapter_bar": true,
+      "min_duration": 24.0,
+      "narration_lead": 0.25,
+      "narration_tail": 0.32,
+      "transition": "fade",
+      "transition_duration": 0.35,
+      "narration": "The instant receipt itemizes every slice with zero custody and zero payout wait. Against Preply's 28% cut and Stripe's $0.30 floor, Southeast Asian experts keep $900 more a year. Inside the Fiber Live Inspector: real live Fiber 0.10.1 nodes, Pudge channel balances in shannons, the on-chain funding TX, and live JSON-RPC calls for lock, cancel, settle, and stream.",
+      "sfx": [
+        { "name": "chime", "at": 0.20, "volume_db": -16.0 },
+        { "name": "click", "at": 11.70, "volume_db": -15.5 }
+      ]
+    },
+    {
+      "type": "closing_card",
+      "title": "PULSEDESK",
+      "headline": "Pay Only For The Seconds You Use.",
+      "highlights": [
+        "0% Platform Custody",
+        "<150ms Hold & Stream",
+        "Real Pudge Testnet Proof"
+      ],
+      "url": "pulsedesk.quiet-ledger-27a12e8884b5.workers.dev",
+      "cta": "Live Pudge Testnet Verified · Built on Nervos Fiber Network",
+      "accent_color": "#047857",
+      "bg_color": "#FAFAF9",
+      "show_chapter_bar": false,
+      "min_duration": 6.5,
+      "narration_lead": 0.28,
+      "narration_tail": 0.45,
+      "narration": "PulseDesk: pay only for the seconds you use. Verified live on Nervos Fiber.",
+      "sfx": [
+        { "name": "chime", "at": 0.25, "volume_db": -16.0 }
+      ]
+    }
+  ]
+}

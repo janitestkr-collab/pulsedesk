@@ -3,6 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-059669.svg)](LICENSE)
 
 > **Hosted Product Interface (Interactive Sandbox + Verified Pudge Proof):** [https://pulsedesk.quiet-ledger-27a12e8884b5.workers.dev](https://pulsedesk.quiet-ledger-27a12e8884b5.workers.dev)  
+> **Live Demo Video (1:48 Real 2-Node Pudge Testnet Capture):** [Watch / Download `demo-pulsedesk.mp4` (`v1.0.0` Release)](https://github.com/janitestkr-collab/pulsedesk/releases/download/v1.0.0/demo-pulsedesk.mp4)  
 > **Live Pudge Testnet Channel Funding TX:** [`0x26949681a78079...89cee0f` on Pudge Explorer](https://pudge.explorer.nervos.org/transaction/0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f)  
 > **Built for:** *Show Me the Use Case: Fiber Network Product Hackathon* (December 2026)
 
@@ -58,7 +59,7 @@ Per hackathon rules, we explicitly separate hosted convenience from live local F
 ```text
 packages/shared/   # Domain types, unit-economics math, verified Pudge proof fixture
 apps/bridge/       # Local Node 20+ Fiber Bridge (:3001) talking JSON-RPC 2.0 to fnn v0.10.1 (:8227 & :8237)
-apps/worker/       # Cloudflare Worker (10.27 KB gzipped, 0 runtime deps) serving static UI + honest sandbox API
+apps/worker/       # Cloudflare Worker (10.96 KB gzipped, 0 runtime deps) serving static UI + honest sandbox API
 apps/web/          # Zero-jargon 5-screen consumer studio + collapsible Fiber Live Proof Inspector drawer
 docs/              # Live 2-node Pudge E2E proof JSON & demo assets
 ```

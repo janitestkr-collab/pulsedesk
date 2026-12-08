@@ -106,7 +106,21 @@ export function createProofNodeSnapshots(): { nodeA: NodeSnapshot; nodeB: NodeSn
   };
 }
 
-export function createInitialSandboxChannel(nowIso = new Date().toISOString()): ChannelSnapshot {
+function resolveValidIsoTimestamp(candidate?: string): string {
+  if (candidate && !candidate.startsWith("1970-")) {
+    const parsed = Date.parse(candidate);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return candidate;
+    }
+  }
+  const nowMs = Date.now();
+  if (nowMs > 0) {
+    return new Date(nowMs).toISOString();
+  }
+  return new Date(VERIFIED_PUDGE_PROOF.capturedAt).toISOString();
+}
+
+export function createInitialSandboxChannel(nowIso?: string): ChannelSnapshot {
   const localCkb = VERIFIED_PUDGE_PROOF.holdSettleProof.nodeALocalAfterCkb;
   const remoteCkb = VERIFIED_PUDGE_PROOF.holdSettleProof.nodeARemoteAfterCkb;
   return {
@@ -126,6 +140,6 @@ export function createInitialSandboxChannel(nowIso = new Date().toISOString()): 
     receivedTlcBalanceShannons: "0",
     receivedTlcBalanceCkb: 0,
     totalCapacityCkb: localCkb + remoteCkb,
-    updatedAt: nowIso,
+    updatedAt: resolveValidIsoTimestamp(nowIso),
   };
 }

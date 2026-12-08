@@ -48,7 +48,12 @@ export function TopBar({
 
           <span className={`rail-status-pill ${isLive ? "is-live" : ""}`}>
             <span className="status-dot" aria-hidden="true" />
-            {isLive ? "Live Fiber Rail · Connected" : "Verified Instant Rail · Sandbox"}
+            <span className="rail-pill-full">
+              {isLive ? "Live Fiber Rail · Connected" : "Verified Instant Rail · Sandbox"}
+            </span>
+            <span className="rail-pill-compact">
+              {isLive ? "Live Fiber · Connected" : "Verified Rail · Sandbox"}
+            </span>
           </span>
         </div>
 
@@ -67,11 +72,18 @@ export function TopBar({
               type="button"
               className={`segmented-btn ${rail === "live_bridge" ? "is-active" : ""}`}
               aria-pressed={rail === "live_bridge"}
+              aria-label={connectingBridge ? "Connecting :3001..." : "Connect Local Fiber :3001"}
               onClick={() => onSelectRail("live_bridge")}
               disabled={connectingBridge}
             >
               <Radio size={14} aria-hidden="true" />
-              {connectingBridge ? "Connecting :3001..." : "Connect Local Fiber :3001"}
+              {connectingBridge ? (
+                "Connecting :3001..."
+              ) : (
+                <>
+                  <span className="rail-btn-prefix">Connect </span>Local Fiber :3001
+                </>
+              )}
             </button>
           </div>
 

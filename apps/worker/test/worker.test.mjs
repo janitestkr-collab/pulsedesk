@@ -55,6 +55,25 @@ test("status and experts expose honest sandbox mode and verified Pudge proof", a
   );
   assert.equal(status.json.channel.localBalanceCkb, 390);
   assert.equal(status.json.channel.remoteBalanceCkb, 10);
+  assert.ok(
+    typeof status.json.channel.updatedAt === "string" &&
+      !status.json.channel.updatedAt.startsWith("1970-") &&
+      Number.isFinite(Date.parse(status.json.channel.updatedAt)),
+    `Expected real ISO channel.updatedAt, got: ${status.json.channel.updatedAt}`,
+  );
+  assert.equal(status.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(status.headers.get("x-frame-options"), "DENY");
+  assert.equal(status.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.equal(
+    status.headers.get("permissions-policy"),
+    "camera=(), microphone=(), geolocation=()",
+  );
+
+  const fav = await call(app, "GET", "/favicon.ico");
+  assert.equal(fav.status, 200);
+  assert.ok(fav.headers.get("content-type").includes("image/svg+xml"));
+  assert.ok(String(fav.json).includes("<svg"));
+  assert.equal(fav.headers.get("x-content-type-options"), "nosniff");
 
   const experts = await call(app, "GET", "/api/experts");
   assert.equal(experts.status, 200);
@@ -241,5 +260,15 @@ test("State guards, insufficient balance, speed toggle, and ASSETS passthrough b
   });
   assert.equal(assetsCalled, true);
   assert.equal(assetRes.status, 200);
+  assert.equal(assetRes.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(assetRes.headers.get("x-frame-options"), "DENY");
+  assert.equal(assetRes.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.equal(
+    assetRes.headers.get("permissions-policy"),
+    "camera=(), microphone=(), geolocation=()",
+  );
+  assert.ok(
+    (assetRes.headers.get("content-security-policy") ?? "").includes("http://127.0.0.1:3001"),
+  );
   assert.equal(await assetRes.text(), "<html>SPA</html>");
 });

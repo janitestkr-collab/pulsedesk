@@ -152,6 +152,13 @@ export class SandboxFiberEngine {
   }
 
   getChannelSnapshot(): ChannelSnapshot {
+    if (!this.channelUpdatedAt || this.channelUpdatedAt.startsWith("1970-")) {
+      const nowMs = Date.now();
+      this.channelUpdatedAt =
+        nowMs > 0
+          ? new Date(nowMs).toISOString()
+          : new Date(VERIFIED_PUDGE_PROOF.capturedAt).toISOString();
+    }
     const localCkb = shannonsToCkb(this.localShannons);
     const offeredCkb = shannonsToCkb(this.offeredTlcShannons);
     const remoteCkb = shannonsToCkb(this.remoteShannons);
