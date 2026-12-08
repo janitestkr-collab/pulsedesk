@@ -1,0 +1,251 @@
+import { SandboxFiberEngine, SandboxHttpError } from "./sandbox-engine.js";
+
+export interface WorkerEnv {
+  ASSETS?: {
+    fetch(request: Request): Promise<Response>;
+  };
+}
+
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-PulseDesk-Client",
+};
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      ...CORS_HEADERS,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown>> {
+  const text = (await request.text()).trim();
+  if (!text) return {};
+  try {
+    const parsed = JSON.parse(text);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+    throw new SandboxHttpError(400, "INVALID_JSON", "JSON request body must be an object.");
+  } catch (err) {
+    if (err instanceof SandboxHttpError) throw err;
+    throw new SandboxHttpError(400, "INVALID_JSON", "Malformed JSON request body.");
+  }
+}
+
+export function createSandboxWorkerApp(engine = new SandboxFiberEngine()) {
+  async function handleApi(request: Request): Promise<Response> {
+    const method = request.method.toUpperCase();
+    const url = new URL(request.url);
+    const pathname = url.pathname.replace(/\/+$/, "") || "/";
+
+    if (method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    try {
+      if (method === "GET" && (pathname === "/api/health" || pathname === "/health")) {
+        return jsonResponse({
+          ok: true,
+          mode: "sandbox_verified_proof",
+          simulated: true,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      if (method === "GET" && pathname === "/api/status") {
+        return jsonResponse(engine.getStatus());
+      }
+
+      if (method === "GET" && pathname === "/api/experts") {
+        return jsonResponse(engine.getExperts());
+      }
+
+      if (method === "GET" && pathname === "/api/audit-log") {
+        const limitParam = url.searchParams.get("limit");
+        const sessionId = url.searchParams.get("sessionId") ?? undefined;
+        const limit = limitParam ? Number(limitParam) : 100;
+        const events = engine.getAuditLog({ limit, sessionId });
+        return jsonResponse({
+          mode: "sandbox_verified_proof",
+          count: events.length,
+          events,
+        });
+      }
+
+      if (method === "GET" && pathname === "/api/events") {
+        const snapshot = {
+          status: engine.getStatus(),
+          auditLog: engine.getAuditLog({ limit: 50 }),
+          sessions: engine.listSessions(),
+        };
+        const payload = `retry: 3000\nevent: snapshot\ndata: ${JSON.stringify(snapshot)}\n\n`;
+        return new Response(payload, {
+          status: 200,
+          headers: {
+            ...CORS_HEADERS,
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache, no-transform",
+          },
+        });
+      }
+
+      if (method === "POST" && pathname === "/api/sandbox/reset") {
+        return jsonResponse(engine.reset());
+      }
+
+      if (method === "GET" && pathname === "/api/sessions") {
+        return jsonResponse({
+          mode: "sandbox_verified_proof",
+          sessions: engine.listSessions(),
+        });
+      }
+
+      if (method === "POST" && pathname === "/api/sessions") {
+        const body = await readJson(request);
+        if (typeof body.expertId !== "string" || !body.expertId) {
+          throw new SandboxHttpError(400, "MISSING_EXPERT_ID", "expertId is required.");
+        }
+        const session = engine.createSession({
+          expertId: body.expertId,
+          demoSpeed: body.demoSpeed === "fast_5s" ? "fast_5s" : "real_30s",
+          holdCkb: typeof body.holdCkb === "number" ? body.holdCkb : undefined,
+          sliceCkb: typeof body.sliceCkb === "number" ? body.sliceCkb : undefined,
+          learnerName: typeof body.learnerName === "string" ? body.learnerName : undefined,
+        });
+        return jsonResponse({ mode: "sandbox_verified_proof", session }, 201);
+      }
+
+      const sessionMatch = pathname.match(/^\/api\/sessions\/([^/]+)(?:\/([^/]+))?$/);
+      if (sessionMatch) {
+        const sessionId = decodeURIComponent(sessionMatch[1]);
+        const action = sessionMatch[2];
+
+        if (method === "GET" && !action) {
+          return jsonResponse({
+            mode: "sandbox_verified_proof",
+            session: engine.getSession(sessionId),
+          });
+        }
+
+        if (method === "POST" && action === "lock-hold") {
+          return jsonResponse(await engine.lockHold(sessionId));
+        }
+
+        if (method === "POST" && action === "cancel-hold") {
+          const body = await readJson(request);
+          const reason = typeof body.reason === "string" ? body.reason : undefined;
+          return jsonResponse(engine.cancelHold(sessionId, reason));
+        }
+
+        if (method === "POST" && action === "join-start") {
+          return jsonResponse(engine.joinStart(sessionId));
+        }
+
+        if (method === "POST" && action === "tick-slice") {
+          return jsonResponse(await engine.tickSlice(sessionId));
+        }
+
+        if (method === "POST" && action === "chat") {
+          const body = await readJson(request);
+          return jsonResponse(
+            engine.postChat(sessionId, {
+              sender: body.sender === "expert" ? "expert" : "learner",
+              text: typeof body.text === "string" ? body.text : "",
+            }),
+          );
+        }
+
+        if (method === "POST" && action === "scratchpad") {
+          const body = await readJson(request);
+          return jsonResponse(
+            engine.updateScratchpad(sessionId, {
+              content: typeof body.content === "string" ? body.content : "",
+            }),
+          );
+        }
+
+        if (method === "POST" && action === "heartbeat") {
+          const body = await readJson(request);
+          return jsonResponse(
+            engine.heartbeat(sessionId, {
+              role: body.role === "expert" ? "expert" : "learner",
+              disconnect: typeof body.disconnect === "boolean" ? body.disconnect : undefined,
+              reconnect: typeof body.reconnect === "boolean" ? body.reconnect : undefined,
+              reason: typeof body.reason === "string" ? body.reason : undefined,
+              staleAfterMs: typeof body.staleAfterMs === "number" ? body.staleAfterMs : undefined,
+            }),
+          );
+        }
+
+        if (method === "POST" && action === "speed") {
+          const body = await readJson(request);
+          return jsonResponse(
+            engine.setDemoSpeed(
+              sessionId,
+              body.demoSpeed === "fast_5s" ? "fast_5s" : "real_30s",
+            ),
+          );
+        }
+
+        if (method === "POST" && action === "end") {
+          const body = await readJson(request);
+          return jsonResponse(
+            engine.endSession(sessionId, {
+              endedBy: body.endedBy === "expert" ? "expert" : "learner",
+              reason: typeof body.reason === "string" ? body.reason : undefined,
+            }),
+          );
+        }
+      }
+
+      return jsonResponse(
+        { ok: false, code: "NOT_FOUND", error: `API route not found: ${method} ${pathname}` },
+        404,
+      );
+    } catch (err) {
+      if (err instanceof SandboxHttpError) {
+        return jsonResponse(
+          { ok: false, code: err.code, error: err.message, ...(err.extra ?? {}) },
+          err.status,
+        );
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      return jsonResponse({ ok: false, code: "INTERNAL_ERROR", error: message }, 500);
+    }
+  }
+
+  return {
+    engine,
+    async fetch(request: Request, env?: WorkerEnv): Promise<Response> {
+      const url = new URL(request.url);
+      if (url.pathname.startsWith("/api/") || url.pathname === "/health") {
+        return handleApi(request);
+      }
+      if (env?.ASSETS) {
+        return env.ASSETS.fetch(request);
+      }
+      return jsonResponse(
+        {
+          ok: true,
+          mode: "sandbox_verified_proof",
+          message: "PulseDesk Worker API ready. Frontend static assets are served from ../web/dist.",
+        },
+        200,
+      );
+    },
+  };
+}
+
+const defaultApp = createSandboxWorkerApp();
+
+export default {
+  fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    return defaultApp.fetch(request, env);
+  },
+};

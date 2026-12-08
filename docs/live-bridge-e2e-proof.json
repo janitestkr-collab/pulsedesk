@@ -1,0 +1,171 @@
+{
+  "startedAt": "2026-12-08T16:34:29.996Z",
+  "network": "CKB Pudge Testnet",
+  "mode": "live_fiber",
+  "bridgeUrl": "http://127.0.0.1:3001",
+  "nodes": {
+    "nodeA": {
+      "label": "nodeA",
+      "role": "learner",
+      "rpcUrl": "http://127.0.0.1:8227",
+      "version": "0.10.1",
+      "commitHash": "d9b6bbd 2026-11-14",
+      "pubkey": "0226cb92c605fb99f8327ae66f7bca01b3caacfc0fff98ef9afb0c80a5d16156f4",
+      "cktAddress": "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsq0w02g3t8azmfuu9ss0qssdfah0wglh9fslqaeqn",
+      "chainHash": "0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606",
+      "connectedPeers": 4
+    },
+    "nodeB": {
+      "label": "nodeB",
+      "role": "expert",
+      "rpcUrl": "http://127.0.0.1:8237",
+      "version": "0.10.1",
+      "commitHash": "d9b6bbd 2026-11-14",
+      "pubkey": "03d4e6cf1b9b3ef8666e1a5acd4bfa58e5018a30c5eb588cafebe7214a71baee2f",
+      "cktAddress": "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqgjq2sl5n9euvxjazvndegwp874jg5cmzge753gn",
+      "chainHash": "0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606",
+      "connectedPeers": 6
+    }
+  },
+  "channelInitial": {
+    "channelId": "0x93261b0d6151c964592949429644216713ce2a6d84fd4ff7363109a35b763f9b",
+    "channelOutpoint": "0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f00000000",
+    "fundingTxHash": "0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
+    "pudgeExplorerUrl": "https://pudge.explorer.nervos.org/transaction/0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
+    "state": "ChannelReady",
+    "localBalanceShannons": "39000000000",
+    "localBalanceCkb": 390,
+    "localBalanceUsd": 97.5,
+    "offeredTlcBalanceShannons": "0",
+    "offeredTlcBalanceCkb": 0,
+    "remoteBalanceShannons": "1000000000",
+    "remoteBalanceCkb": 10,
+    "remoteBalanceUsd": 2.5,
+    "receivedTlcBalanceShannons": "0",
+    "receivedTlcBalanceCkb": 0,
+    "totalCapacityCkb": 400,
+    "updatedAt": "2026-12-08T16:34:39.794Z"
+  },
+  "flow1_noShowAutoRefund": {
+    "sessionId": "sess_9c4f28ea-e",
+    "holdAmountCkb": 5,
+    "paymentHash": "0x7763769e23c8324ea37a75b298032921f771aae6affaa97fdba42075af494a1f",
+    "lockLatencyMs": 107.8,
+    "offeredTlcWhileHeldCkb": 5,
+    "refundLatencyMs": 76.6,
+    "refundedCkb": 5,
+    "shannonsLost": 0,
+    "localBeforeShannons": "39000000000",
+    "localAfterShannons": "39000000000",
+    "exact100PctRefund": true
+  },
+  "flow2_liveMeteredSession": {
+    "sessionId": "sess_6ddbc9f9-6",
+    "openingHoldCkb": 5,
+    "holdPaymentHash": "0x8842b51e6be821ee22d1c544e21a656de4c90f0ebfa01fc008230afe91c8ebcb",
+    "holdPreimageRevealed": "0x53f3a65ba1e849f10688ae1a942e1b21bbbc3cdb69359595a849686f8b7c29eb",
+    "lockLatencyMs": 125.3,
+    "settleLatencyMs": 92.8,
+    "disconnectGuardBlockedSlice409": true,
+    "slices": [
+      {
+        "index": 1,
+        "amountCkb": 1,
+        "paymentHash": "0xca23881c54ff5b2c5d7ba6bef0a29d6fd874403b92614f00f3d9b4befcda05c3",
+        "latencyMs": 108.2,
+        "status": "Paid"
+      },
+      {
+        "index": 2,
+        "amountCkb": 1,
+        "paymentHash": "0x79327dec11aae00e5aeb979fdc4f77466067ecf95623ca4a4973a6c7643184e8",
+        "latencyMs": 120.6,
+        "status": "Paid"
+      }
+    ],
+    "totalPaidCkb": 7,
+    "nodeABalanceBeforeCkb": 390,
+    "nodeABalanceAfterCkb": 383,
+    "nodeADeltaCkb": -7,
+    "nodeBBalanceBeforeCkb": 10,
+    "nodeBBalanceAfterCkb": 17,
+    "nodeBDeltaCkb": 7,
+    "receipt": {
+      "outcome": "SETTLED",
+      "durationSec": 60,
+      "openingHoldCkb": 5,
+      "openingHoldUsd": 1.25,
+      "streamingSlicesCount": 2,
+      "streamingCkb": 2,
+      "streamingUsd": 0.5,
+      "totalPaidCkb": 7,
+      "totalPaidUsd": 1.75,
+      "refundedCkb": 0,
+      "refundedUsd": 0,
+      "shannonsLost": 0,
+      "expertInstantNetCkb": 7,
+      "expertInstantNetUsd": 1.75,
+      "avgSettlementMs": 107.2,
+      "holdActionLatencyMs": 92.8,
+      "fundingTxHash": "0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
+      "pudgeExplorerUrl": "https://pudge.explorer.nervos.org/transaction/0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
+      "economics": {
+        "sessionTotalUsd": 1.75,
+        "sessionTotalCkb": 7,
+        "sliceCount": 2,
+        "rateUsdPerSlice": 0.25,
+        "pulsedesk": {
+          "platformFeePct": 0,
+          "platformFeeUsd": 0,
+          "custodyUsd": 0,
+          "expertNetUsd": 1.75,
+          "payoutDelayLabel": "<200ms instant per slice ($0 min)",
+          "noShowRefundLabel": "100% auto-refund via cancel_invoice (<200ms, $0 fee)"
+        },
+        "traditionalPlatform": {
+          "benchmarkName": "Preply / Codementor",
+          "platformFeePct": 28,
+          "feeRangeLabel": "25%–33% commission + FX/withdrawal friction",
+          "platformFeeUsd": 0.49,
+          "expertNetUsd": 1.26,
+          "expertSavingsOnPulseDeskUsd": 0.49,
+          "payoutDelayLabel": "7–14 days ($50 minimum withdrawal)",
+          "noShowRefundLabel": "Manual support ticket, 5–10 business days"
+        },
+        "stripeMicroBilling": {
+          "fixedFeeUsd": 0.3,
+          "percentFeePct": 2.9,
+          "perSliceFeeUsd": 0.31,
+          "perSliceEffectiveFeePct": 124,
+          "totalFeesIfBilledPerSliceUsd": 0.95,
+          "totalEffectiveFeePct": 54.3,
+          "economicallyImpossible": true,
+          "explanation": "At $0.30 + 2.9% per card charge, billing a $0.25 30-second slice on Stripe burns $0.31 (124.0% fee loss). Fiber channels settle it off-chain in <200ms for $0 direct rail fee."
+        }
+      },
+      "finalizedAt": "2026-12-08T16:34:40.823Z"
+    }
+  },
+  "channelFinal": {
+    "channelId": "0x93261b0d6151c964592949429644216713ce2a6d84fd4ff7363109a35b763f9b",
+    "channelOutpoint": "0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f00000000",
+    "fundingTxHash": "0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
+    "pudgeExplorerUrl": "https://pudge.explorer.nervos.org/transaction/0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
+    "state": "ChannelReady",
+    "localBalanceShannons": "38300000000",
+    "localBalanceCkb": 383,
+    "localBalanceUsd": 95.75,
+    "offeredTlcBalanceShannons": "0",
+    "offeredTlcBalanceCkb": 0,
+    "remoteBalanceShannons": "1700000000",
+    "remoteBalanceCkb": 17,
+    "remoteBalanceUsd": 4.25,
+    "receivedTlcBalanceShannons": "0",
+    "receivedTlcBalanceCkb": 0,
+    "totalCapacityCkb": 400,
+    "updatedAt": "2026-12-08T16:34:40.823Z"
+  },
+  "sseVerified": true,
+  "auditEventsCount": 18,
+  "finishedAt": "2026-12-08T16:34:40.839Z"
+}

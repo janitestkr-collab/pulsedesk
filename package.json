@@ -1,0 +1,28 @@
+{
+  "name": "pulsedesk-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "npm run build -w @pulsedesk/shared && npm run build -w @pulsedesk/bridge && npm run typecheck -w @pulsedesk/worker",
+    "typecheck": "npm run build -w @pulsedesk/shared && npm run typecheck -w @pulsedesk/bridge && npm run typecheck -w @pulsedesk/worker",
+    "test:unit": "npm run build -w @pulsedesk/shared && npm run test -w @pulsedesk/shared && npm run test -w @pulsedesk/worker",
+    "test:live-e2e": "npm run build -w @pulsedesk/shared && npm run build -w @pulsedesk/bridge && node apps/bridge/test/live-e2e.mjs",
+    "check:worker-bundle": "node scripts/check-worker-bundle.mjs",
+    "start:bridge": "npm run start -w @pulsedesk/bridge",
+    "demo:nodes:start": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/start-local-nodes.ps1",
+    "demo:nodes:stop": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/stop-local-nodes.ps1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.2"
+  }
+}
