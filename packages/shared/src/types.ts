@@ -1,5 +1,156 @@
 export type RuntimeMode = "live_fiber" | "sandbox_verified_proof";
 
+export type SettlementAsset = "CKB" | "RUSD";
+
+export interface FiberScript {
+  code_hash: string;
+  hash_type: "type" | "data" | "data1" | "data2";
+  args: string;
+}
+
+export interface FiberUdtCellDep {
+  type_id?: FiberScript;
+  cell_dep?: {
+    out_point: {
+      tx_hash: string;
+      index: string;
+    };
+    dep_type: "code" | "dep_group";
+  };
+}
+
+export interface FiberUdtAssetSpec {
+  name: "RUSD";
+  symbol: "RUSD";
+  network: "CKB Pudge Testnet";
+  fnnVersion: "0.10.1";
+  sourceConfig: string;
+  currency: "Fibt";
+  decimals: 8;
+  baseUnitsPerToken: string;
+  usdPeg: 1;
+  code_hash: string;
+  hash_type: "type";
+  args: string;
+  script: FiberScript;
+  cell_deps: readonly FiberUdtCellDep[];
+  auto_accept_amount: number;
+  auto_accept_amount_hex: string;
+  min_tlc_value: string;
+  min_tlc_value_decimal: number;
+  recommended_slice_min_tlc_value: string;
+  recommended_slice_min_tlc_usd: number;
+}
+
+export interface FiberNewInvoiceRpcParams {
+  amount: string;
+  currency: "Fibt" | "Fibb";
+  description?: string;
+  expiry?: string;
+  payment_hash?: string;
+  payment_preimage?: string;
+  hash_algorithm?: "sha256" | "ckb_hash";
+  udt_type_script?: FiberScript;
+}
+
+export interface FiberOpenChannelRpcParams {
+  pubkey: string;
+  funding_amount: string;
+  public?: boolean;
+  one_way?: boolean;
+  funding_udt_type_script?: FiberScript;
+  tlc_min_value?: string;
+  tlc_expiry_delta?: string;
+  tlc_fee_proportional_millionths?: string;
+}
+
+export interface PortableIncomeReceiptPayload {
+  receiptVersion: "pulsedesk-income-v1";
+  sessionId: string;
+  expertId: string;
+  expertName: string;
+  railMode: RuntimeMode;
+  settlementAsset: SettlementAsset;
+  fundingTxHash: string;
+  openingHoldPaymentHash: string;
+  openingHoldPreimage: string;
+  slicePaymentHashes: string[];
+  totalCkb: number;
+  totalUsd: number;
+  settledAt: string;
+}
+
+export interface PortableIncomeReceipt extends PortableIncomeReceiptPayload {
+  sha256PayloadHash: string;
+  signatureAlgorithm: "Ed25519";
+  issuerPublicKeyHex: string;
+  signatureHex: string;
+}
+
+export interface ReceiptVerificationCheck {
+  id:
+    | "schema_version"
+    | "payload_sha256"
+    | "ed25519_signature"
+    | "htlc_preimage_sha256"
+    | "rail_mode_disclosure";
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface ReceiptVerificationResult {
+  ok: true;
+  valid: boolean;
+  ed25519Valid: boolean;
+  htlcPreimageValid: boolean;
+  payloadHashValid: boolean;
+  tamperDetected: boolean;
+  receiptVersion: string | null;
+  railMode: RuntimeMode | null;
+  recomputedSha256PayloadHash: string | null;
+  recomputedHoldPaymentHash: string | null;
+  checks: ReceiptVerificationCheck[];
+  verifiedAt: string;
+}
+
+export interface RusdProtocolSpecResponse {
+  ok: true;
+  mode: RuntimeMode;
+  activeDemoAsset: "CKB";
+  activeDemoCurrency: "Fibt";
+  honestDisclosure: string;
+  rusdSpec: FiberUdtAssetSpec;
+  examples: {
+    openChannelRusd100Usd: {
+      jsonrpc: "2.0";
+      id: number;
+      method: "open_channel";
+      params: [FiberOpenChannelRpcParams];
+    };
+    holdInvoiceRusd250Usd: {
+      jsonrpc: "2.0";
+      id: number;
+      method: "new_invoice";
+      params: [FiberNewInvoiceRpcParams];
+    };
+    streamingSliceRusd050Usd: {
+      jsonrpc: "2.0";
+      id: number;
+      method: "new_invoice";
+      params: [FiberNewInvoiceRpcParams];
+    };
+    streamingSliceCkb050Usd: {
+      jsonrpc: "2.0";
+      id: number;
+      method: "new_invoice";
+      params: [FiberNewInvoiceRpcParams];
+    };
+  };
+  liveNodeUdtWhitelist?: unknown[];
+  timestamp: string;
+}
+
 export type SessionState =
   | "IDLE"
   | "HOLD_LOCKED"
@@ -156,6 +307,7 @@ export interface SessionReceipt {
   pudgeExplorerUrl: string;
   economics: EconomicsComparison;
   finalizedAt: string;
+  portableReceipt?: PortableIncomeReceipt;
 }
 
 export interface NodeSnapshot {
@@ -233,6 +385,7 @@ export interface SessionRecord {
   scratchpad: string;
   presence: PresenceState;
   receipt?: SessionReceipt;
+  portableReceipt?: PortableIncomeReceipt;
   channel: ChannelSnapshot;
 }
 

@@ -106,6 +106,30 @@ export function createBridgeServer(options: BridgeServerOptions = {}) {
         return;
       }
 
+      // Native RUSD UDT stablecoin protocol spec & copyable fnn v0.10.1 RPC payloads
+      if (method === "GET" && pathname === "/api/protocol/rusd-spec") {
+        sendJson(res, 200, await engine.getRusdProtocolSpec());
+        return;
+      }
+
+      // Independent Ed25519 + HTLC SHA-256 Portable Income Receipt verification
+      if (method === "POST" && pathname === "/api/receipts/verify") {
+        const body = await readJsonBody(req);
+        const candidate =
+          body.receipt && typeof body.receipt === "object" && !Array.isArray(body.receipt)
+            ? body.receipt
+            : body;
+        const expectedIssuerPublicKeyHex =
+          typeof body.expectedIssuerPublicKeyHex === "string"
+            ? body.expectedIssuerPublicKeyHex
+            : undefined;
+        const verification = await engine.verifyReceipt(candidate, {
+          expectedIssuerPublicKeyHex,
+        });
+        sendJson(res, 200, verification);
+        return;
+      }
+
       // Audit log
       if (method === "GET" && pathname === "/api/audit-log") {
         const limitParam = url.searchParams.get("limit");

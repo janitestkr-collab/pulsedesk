@@ -6,6 +6,9 @@ import type {
   ExpertWithAffordability,
   FiberRpcAuditEvent,
   HoldInvoiceRecord,
+  PortableIncomeReceipt,
+  ReceiptVerificationResult,
+  RusdProtocolSpecResponse,
   RuntimeMode,
   SessionReceipt,
   SessionRecord,
@@ -149,6 +152,7 @@ export interface EndSessionResponse {
   mode: RuntimeMode;
   session: SessionRecord;
   receipt: SessionReceipt;
+  portableReceipt?: PortableIncomeReceipt;
   channel: ChannelSnapshot;
 }
 
@@ -266,5 +270,23 @@ export const pulseApi = {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  },
+
+  verifyReceipt(
+    rail: RailPreference,
+    receipt: PortableIncomeReceipt | Record<string, unknown>,
+    expectedIssuerPublicKeyHex?: string,
+  ): Promise<ReceiptVerificationResult> {
+    return requestJson(rail, "/api/receipts/verify", {
+      method: "POST",
+      body: JSON.stringify({
+        receipt,
+        ...(expectedIssuerPublicKeyHex ? { expectedIssuerPublicKeyHex } : {}),
+      }),
+    });
+  },
+
+  getRusdProtocolSpec(rail: RailPreference): Promise<RusdProtocolSpecResponse> {
+    return requestJson(rail, "/api/protocol/rusd-spec", { method: "GET" });
   },
 };

@@ -1,5 +1,5 @@
 {
-  "startedAt": "2026-12-08T16:34:29.996Z",
+  "startedAt": "2026-12-09T05:58:11.973Z",
   "network": "CKB Pudge Testnet",
   "mode": "live_fiber",
   "bridgeUrl": "http://127.0.0.1:3001",
@@ -13,7 +13,7 @@
       "pubkey": "0226cb92c605fb99f8327ae66f7bca01b3caacfc0fff98ef9afb0c80a5d16156f4",
       "cktAddress": "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsq0w02g3t8azmfuu9ss0qssdfah0wglh9fslqaeqn",
       "chainHash": "0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606",
-      "connectedPeers": 4
+      "connectedPeers": 3
     },
     "nodeB": {
       "label": "nodeB",
@@ -24,8 +24,29 @@
       "pubkey": "03d4e6cf1b9b3ef8666e1a5acd4bfa58e5018a30c5eb588cafebe7214a71baee2f",
       "cktAddress": "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqgjq2sl5n9euvxjazvndegwp874jg5cmzge753gn",
       "chainHash": "0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606",
-      "connectedPeers": 6
+      "connectedPeers": 3
     }
+  },
+  "peerConnectivityProof": {
+    "nodeAPubkey": "0226cb92c605fb99f8327ae66f7bca01b3caacfc0fff98ef9afb0c80a5d16156f4",
+    "nodeAConnectedPeers": 3,
+    "nodeBPubkey": "03d4e6cf1b9b3ef8666e1a5acd4bfa58e5018a30c5eb588cafebe7214a71baee2f",
+    "nodeBConnectedPeers": 3,
+    "channelState": "ChannelReady",
+    "channelId": "0x93261b0d6151c964592949429644216713ce2a6d84fd4ff7363109a35b763f9b",
+    "fundingTxHash": "0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
+    "verifiedAt": "2026-12-09T05:58:22.164Z"
+  },
+  "rusdProtocolSpecVerified": {
+    "code_hash": "0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a",
+    "hash_type": "type",
+    "args": "0x878fcc6f1f08d48e87bb1c3b3d5083f23f8a39c5d5c764f253b55b998526439b",
+    "decimals": 8,
+    "auto_accept_amount": 1000000000,
+    "min_tlc_value": "0x0",
+    "liveNodeRusdWhitelisted": true,
+    "sampleHoldInvoiceRusdAmountHex": "0xee6b280",
+    "sampleOpenChannelRusdAmountHex": "0x2540be400"
   },
   "channelInitial": {
     "channelId": "0x93261b0d6151c964592949429644216713ce2a6d84fd4ff7363109a35b763f9b",
@@ -33,62 +54,62 @@
     "fundingTxHash": "0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
     "pudgeExplorerUrl": "https://pudge.explorer.nervos.org/transaction/0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
     "state": "ChannelReady",
-    "localBalanceShannons": "39000000000",
-    "localBalanceCkb": 390,
-    "localBalanceUsd": 97.5,
+    "localBalanceShannons": "37460000000",
+    "localBalanceCkb": 374.6,
+    "localBalanceUsd": 93.65,
     "offeredTlcBalanceShannons": "0",
     "offeredTlcBalanceCkb": 0,
-    "remoteBalanceShannons": "1000000000",
-    "remoteBalanceCkb": 10,
-    "remoteBalanceUsd": 2.5,
+    "remoteBalanceShannons": "2540000000",
+    "remoteBalanceCkb": 25.4,
+    "remoteBalanceUsd": 6.35,
     "receivedTlcBalanceShannons": "0",
     "receivedTlcBalanceCkb": 0,
     "totalCapacityCkb": 400,
-    "updatedAt": "2026-12-08T16:34:39.794Z"
+    "updatedAt": "2026-12-09T05:58:22.160Z"
   },
   "flow1_noShowAutoRefund": {
-    "sessionId": "sess_9c4f28ea-e",
+    "sessionId": "sess_796a8433-0",
     "holdAmountCkb": 5,
-    "paymentHash": "0x7763769e23c8324ea37a75b298032921f771aae6affaa97fdba42075af494a1f",
-    "lockLatencyMs": 107.8,
+    "paymentHash": "0x5ebc8c6bd03b6917b19acd26b78bf21e2b43a44a7232db68d463382a3c8195f9",
+    "lockLatencyMs": 161.2,
     "offeredTlcWhileHeldCkb": 5,
-    "refundLatencyMs": 76.6,
+    "refundLatencyMs": 89.8,
     "refundedCkb": 5,
     "shannonsLost": 0,
-    "localBeforeShannons": "39000000000",
-    "localAfterShannons": "39000000000",
+    "localBeforeShannons": "37460000000",
+    "localAfterShannons": "37460000000",
     "exact100PctRefund": true
   },
   "flow2_liveMeteredSession": {
-    "sessionId": "sess_6ddbc9f9-6",
+    "sessionId": "sess_e25c7ec2-6",
     "openingHoldCkb": 5,
-    "holdPaymentHash": "0x8842b51e6be821ee22d1c544e21a656de4c90f0ebfa01fc008230afe91c8ebcb",
-    "holdPreimageRevealed": "0x53f3a65ba1e849f10688ae1a942e1b21bbbc3cdb69359595a849686f8b7c29eb",
-    "lockLatencyMs": 125.3,
-    "settleLatencyMs": 92.8,
+    "holdPaymentHash": "0xeec22ed5dade5b95b7279df7fc5116f14b04a80a207ddb6623c11cc4ea9c6431",
+    "holdPreimageRevealed": "0xa24d9644b4dac080fbd9054e8b975cdd305c4c16194ec539c86b0986ec12702d",
+    "lockLatencyMs": 121.6,
+    "settleLatencyMs": 28,
     "disconnectGuardBlockedSlice409": true,
     "slices": [
       {
         "index": 1,
         "amountCkb": 1,
-        "paymentHash": "0xca23881c54ff5b2c5d7ba6bef0a29d6fd874403b92614f00f3d9b4befcda05c3",
-        "latencyMs": 108.2,
+        "paymentHash": "0x9fe1df5c078a35f40bc64eb6dc99a23ab53cde4af25bad7b80bc34fe71f18458",
+        "latencyMs": 108.1,
         "status": "Paid"
       },
       {
         "index": 2,
         "amountCkb": 1,
-        "paymentHash": "0x79327dec11aae00e5aeb979fdc4f77466067ecf95623ca4a4973a6c7643184e8",
-        "latencyMs": 120.6,
+        "paymentHash": "0x1ec04eea218cba2244be210f6e0fb716fef2e5aa42d9ecfecb1a6e1c02920cdb",
+        "latencyMs": 107.6,
         "status": "Paid"
       }
     ],
     "totalPaidCkb": 7,
-    "nodeABalanceBeforeCkb": 390,
-    "nodeABalanceAfterCkb": 383,
+    "nodeABalanceBeforeCkb": 374.6,
+    "nodeABalanceAfterCkb": 367.6,
     "nodeADeltaCkb": -7,
-    "nodeBBalanceBeforeCkb": 10,
-    "nodeBBalanceAfterCkb": 17,
+    "nodeBBalanceBeforeCkb": 25.4,
+    "nodeBBalanceAfterCkb": 32.4,
     "nodeBDeltaCkb": 7,
     "receipt": {
       "outcome": "SETTLED",
@@ -105,8 +126,8 @@
       "shannonsLost": 0,
       "expertInstantNetCkb": 7,
       "expertInstantNetUsd": 1.75,
-      "avgSettlementMs": 107.2,
-      "holdActionLatencyMs": 92.8,
+      "avgSettlementMs": 81.2,
+      "holdActionLatencyMs": 28,
       "fundingTxHash": "0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
       "pudgeExplorerUrl": "https://pudge.explorer.nervos.org/transaction/0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
       "economics": {
@@ -143,7 +164,72 @@
           "explanation": "At $0.30 + 2.9% per card charge, billing a $0.25 30-second slice on Stripe burns $0.31 (124.0% fee loss). Fiber channels settle it off-chain in <200ms for $0 direct rail fee."
         }
       },
-      "finalizedAt": "2026-12-08T16:34:40.823Z"
+      "finalizedAt": "2026-12-09T05:58:23.230Z",
+      "portableReceipt": {
+        "receiptVersion": "pulsedesk-income-v1",
+        "sessionId": "sess_e25c7ec2-6",
+        "expertId": "sora-rust-fullstack",
+        "expertName": "Sora Takahashi",
+        "railMode": "live_fiber",
+        "settlementAsset": "CKB",
+        "fundingTxHash": "0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
+        "openingHoldPaymentHash": "0xeec22ed5dade5b95b7279df7fc5116f14b04a80a207ddb6623c11cc4ea9c6431",
+        "openingHoldPreimage": "0xa24d9644b4dac080fbd9054e8b975cdd305c4c16194ec539c86b0986ec12702d",
+        "slicePaymentHashes": [
+          "0x9fe1df5c078a35f40bc64eb6dc99a23ab53cde4af25bad7b80bc34fe71f18458",
+          "0x1ec04eea218cba2244be210f6e0fb716fef2e5aa42d9ecfecb1a6e1c02920cdb"
+        ],
+        "totalCkb": 7,
+        "totalUsd": 1.75,
+        "settledAt": "2026-12-09T05:58:23.230Z",
+        "sha256PayloadHash": "0xf02bea9640b704380d37539e3455de9c6018f6f695a16cf48246ebbf01a9cf27",
+        "signatureAlgorithm": "Ed25519",
+        "issuerPublicKeyHex": "6cd37c1c01128b0afa7a8d67eb6f88ea455d5fc2b4cf569e704bd9c92e3dd81d",
+        "signatureHex": "36056fd14826d0064a643e7ff196d4a1f4a50fe7accd67e2552b354b04a32b45a34aea8b60e006251c7bd91cd87b6bebb6279a8cb0a42658aad8560246f18a00"
+      }
+    }
+  },
+  "portableReceiptVerification": {
+    "portableReceipt": {
+      "receiptVersion": "pulsedesk-income-v1",
+      "sessionId": "sess_e25c7ec2-6",
+      "expertId": "sora-rust-fullstack",
+      "expertName": "Sora Takahashi",
+      "railMode": "live_fiber",
+      "settlementAsset": "CKB",
+      "fundingTxHash": "0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
+      "openingHoldPaymentHash": "0xeec22ed5dade5b95b7279df7fc5116f14b04a80a207ddb6623c11cc4ea9c6431",
+      "openingHoldPreimage": "0xa24d9644b4dac080fbd9054e8b975cdd305c4c16194ec539c86b0986ec12702d",
+      "slicePaymentHashes": [
+        "0x9fe1df5c078a35f40bc64eb6dc99a23ab53cde4af25bad7b80bc34fe71f18458",
+        "0x1ec04eea218cba2244be210f6e0fb716fef2e5aa42d9ecfecb1a6e1c02920cdb"
+      ],
+      "totalCkb": 7,
+      "totalUsd": 1.75,
+      "settledAt": "2026-12-09T05:58:23.230Z",
+      "sha256PayloadHash": "0xf02bea9640b704380d37539e3455de9c6018f6f695a16cf48246ebbf01a9cf27",
+      "signatureAlgorithm": "Ed25519",
+      "issuerPublicKeyHex": "6cd37c1c01128b0afa7a8d67eb6f88ea455d5fc2b4cf569e704bd9c92e3dd81d",
+      "signatureHex": "36056fd14826d0064a643e7ff196d4a1f4a50fe7accd67e2552b354b04a32b45a34aea8b60e006251c7bd91cd87b6bebb6279a8cb0a42658aad8560246f18a00"
+    },
+    "liveApiVerify": {
+      "valid": true,
+      "ed25519Valid": true,
+      "htlcPreimageValid": true,
+      "payloadHashValid": true,
+      "tamperDetected": false,
+      "checksPassed": 5,
+      "checksTotal": 5
+    },
+    "offlineWebCryptoVerify": {
+      "valid": true,
+      "ed25519Valid": true,
+      "htlcPreimageValid": true,
+      "tamperDetected": false
+    },
+    "tamperDetectionChecks": {
+      "tamperedTotalUsdCaught": true,
+      "tamperedPreimageCaught": true
     }
   },
   "channelFinal": {
@@ -152,20 +238,20 @@
     "fundingTxHash": "0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
     "pudgeExplorerUrl": "https://pudge.explorer.nervos.org/transaction/0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f",
     "state": "ChannelReady",
-    "localBalanceShannons": "38300000000",
-    "localBalanceCkb": 383,
-    "localBalanceUsd": 95.75,
+    "localBalanceShannons": "36760000000",
+    "localBalanceCkb": 367.6,
+    "localBalanceUsd": 91.9,
     "offeredTlcBalanceShannons": "0",
     "offeredTlcBalanceCkb": 0,
-    "remoteBalanceShannons": "1700000000",
-    "remoteBalanceCkb": 17,
-    "remoteBalanceUsd": 4.25,
+    "remoteBalanceShannons": "3240000000",
+    "remoteBalanceCkb": 32.4,
+    "remoteBalanceUsd": 8.1,
     "receivedTlcBalanceShannons": "0",
     "receivedTlcBalanceCkb": 0,
     "totalCapacityCkb": 400,
-    "updatedAt": "2026-12-08T16:34:40.823Z"
+    "updatedAt": "2026-12-09T05:58:23.230Z"
   },
   "sseVerified": true,
   "auditEventsCount": 18,
-  "finishedAt": "2026-12-08T16:34:40.839Z"
+  "finishedAt": "2026-12-09T05:58:23.263Z"
 }

@@ -1,18 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
 import {
   CURATED_EXPERTS,
   DISPLAY_USD_PER_CKB,
+  PORTABLE_RECEIPT_VERSION,
+  RUSD_DECIMALS,
+  RUSD_UDT_SPEC,
   VERIFIED_PUDGE_PROOF,
   attachAffordability,
+  buildRusdProtocolSpec,
+  buildUdtInvoiceParams,
+  buildUdtOpenChannelParams,
+  canonicalizeReceiptPayload,
   ckbToShannons,
   ckbToUsd,
   computeEconomicsComparison,
+  computeReceiptPayloadHash,
   createInitialSandboxChannel,
+  generateReceiptIssuerKeyPair,
   getExpertById,
   hexToShannons,
+  rusdUnitsToUsd,
   shannonsToCkb,
   shannonsToHex,
+  signPortableReceipt,
+  usdToCkb,
+  usdToRusdUnits,
+  verifyPortableReceipt,
 } from "../dist/index.js";
 
 test("shannons and hex conversion helpers preserve exact precision", () => {
@@ -88,4 +103,253 @@ test("verified Pudge Testnet proof embeds exact funding TX and real hold latenci
   assert.equal(VERIFIED_PUDGE_PROOF.holdCancelProof.cancelLatencyMs, 128.4);
   assert.equal(VERIFIED_PUDGE_PROOF.holdCancelProof.shannonsLost, 0);
   assert.equal(VERIFIED_PUDGE_PROOF.holdCancelProof.exact100PctRefund, true);
+});
+
+test("Ed25519 portable receipt signs and verifies canonically with HTLC preimage check", async () => {
+  const preimageBytes = randomBytes(32);
+  const preimageHex = `0x${preimageBytes.toString("hex")}`;
+  const paymentHash = `0x${createHash("sha256").update(preimageBytes).digest("hex")}`;
+  const issuer = await generateReceiptIssuerKeyPair();
+
+  const payload = {
+    receiptVersion: PORTABLE_RECEIPT_VERSION,
+    sessionId: "sess_test_ed25519",
+    expertId: "dina-ielts-english",
+    expertName: "Dina Kusuma",
+    railMode: "live_fiber",
+    settlementAsset: "CKB",
+    fundingTxHash: VERIFIED_PUDGE_PROOF.channel.fundingTxHash,
+    openingHoldPaymentHash: paymentHash,
+    openingHoldPreimage: preimageHex,
+    slicePaymentHashes: [
+      `0x${createHash("sha256").update("slice-1").digest("hex")}`,
+      `0x${createHash("sha256").update("slice-2").digest("hex")}`,
+    ],
+    totalCkb: 7,
+    totalUsd: 1.75,
+    settledAt: "2026-12-09T06:00:00.000Z",
+  };
+
+  const receipt = await signPortableReceipt(payload, issuer);
+  assert.equal(receipt.receiptVersion, "pulsedesk-income-v1");
+  assert.equal(receipt.signatureAlgorithm, "Ed25519");
+  assert.equal(receipt.issuerPublicKeyHex, issuer.publicKeyHex);
+  assert.equal(receipt.issuerPublicKeyHex.length, 64);
+  assert.equal(receipt.signatureHex.length, 128);
+  assert.equal(receipt.sha256PayloadHash, await computeReceiptPayloadHash(payload));
+  assert.ok(canonicalizeReceiptPayload(payload).startsWith('{"expertId":'));
+
+  // Re-order keys arbitrarily to verify canonical determinism
+  const reordered = {
+    signatureHex: receipt.signatureHex,
+    totalUsd: receipt.totalUsd,
+    settledAt: receipt.settledAt,
+    sessionId: receipt.sessionId,
+    slicePaymentHashes: [...receipt.slicePaymentHashes],
+    totalCkb: receipt.totalCkb,
+    issuerPublicKeyHex: receipt.issuerPublicKeyHex,
+    signatureAlgorithm: receipt.signatureAlgorithm,
+    sha256PayloadHash: receipt.sha256PayloadHash,
+    receiptVersion: receipt.receiptVersion,
+    openingHoldPreimage: receipt.openingHoldPreimage,
+    openingHoldPaymentHash: receipt.openingHoldPaymentHash,
+    fundingTxHash: receipt.fundingTxHash,
+    settlementAsset: receipt.settlementAsset,
+    railMode: receipt.railMode,
+    expertName: receipt.expertName,
+    expertId: receipt.expertId,
+  };
+
+  const verified = await verifyPortableReceipt(reordered, {
+    expectedIssuerPublicKeyHex: issuer.publicKeyHex,
+  });
+  assert.equal(verified.ok, true);
+  assert.equal(verified.valid, true);
+  assert.equal(verified.ed25519Valid, true);
+  assert.equal(verified.htlcPreimageValid, true);
+  assert.equal(verified.payloadHashValid, true);
+  assert.equal(verified.tamperDetected, false);
+  assert.equal(verified.checks.length, 5);
+  assert.ok(verified.checks.every((c) => c.passed));
+});
+
+test("1-byte tampered totalUsd triggers tamperDetected=true and ed25519Valid=false", async () => {
+  const preimageBytes = randomBytes(32);
+  const preimageHex = `0x${preimageBytes.toString("hex")}`;
+  const paymentHash = `0x${createHash("sha256").update(preimageBytes).digest("hex")}`;
+
+  const receipt = await signPortableReceipt({
+    receiptVersion: PORTABLE_RECEIPT_VERSION,
+    sessionId: "sess_tamper_usd",
+    expertId: "sora-rust-fullstack",
+    expertName: "Sora Takahashi",
+    railMode: "live_fiber",
+    settlementAsset: "CKB",
+    fundingTxHash: VERIFIED_PUDGE_PROOF.channel.fundingTxHash,
+    openingHoldPaymentHash: paymentHash,
+    openingHoldPreimage: preimageHex,
+    slicePaymentHashes: [],
+    totalCkb: 10,
+    totalUsd: 2.5,
+    settledAt: "2026-12-09T06:01:00.000Z",
+  });
+
+  // Tamper totalUsd by 1 cent ($2.50 -> $2.51)
+  const tampered = { ...receipt, totalUsd: 2.51 };
+  const res1 = await verifyPortableReceipt(tampered);
+  assert.equal(res1.ok, true);
+  assert.equal(res1.valid, false);
+  assert.equal(res1.ed25519Valid, false);
+  assert.equal(res1.payloadHashValid, false);
+  assert.equal(res1.htlcPreimageValid, true);
+  assert.equal(res1.tamperDetected, true);
+
+  // Even if attacker recomputes sha256PayloadHash to mask tampering, Ed25519 still fails!
+  const maskedTamper = {
+    ...tampered,
+    sha256PayloadHash: await computeReceiptPayloadHash(tampered),
+  };
+  const res2 = await verifyPortableReceipt(maskedTamper);
+  assert.equal(res2.payloadHashValid, true);
+  assert.equal(res2.ed25519Valid, false);
+  assert.equal(res2.tamperDetected, true);
+  assert.equal(res2.valid, false);
+});
+
+test("mismatched HTLC preimage fails htlcPreimageValid even if Ed25519 signature is valid", async () => {
+  const preimageBytes = randomBytes(32);
+  const wrongPreimageBytes = randomBytes(32);
+  const paymentHash = `0x${createHash("sha256").update(preimageBytes).digest("hex")}`;
+  const wrongPreimageHex = `0x${wrongPreimageBytes.toString("hex")}`;
+
+  // Case A: Signed with valid Ed25519 key, but preimage does NOT hash to paymentHash
+  const forgedHtlcReceipt = await signPortableReceipt({
+    receiptVersion: PORTABLE_RECEIPT_VERSION,
+    sessionId: "sess_bad_htlc",
+    expertId: "minho-sea-fundraising",
+    expertName: "Minho Park",
+    railMode: "sandbox_verified_proof",
+    settlementAsset: "RUSD",
+    fundingTxHash: VERIFIED_PUDGE_PROOF.channel.fundingTxHash,
+    openingHoldPaymentHash: paymentHash,
+    openingHoldPreimage: wrongPreimageHex,
+    slicePaymentHashes: [],
+    totalCkb: 15,
+    totalUsd: 3.75,
+    settledAt: "2026-12-09T06:02:00.000Z",
+  });
+
+  const resA = await verifyPortableReceipt(forgedHtlcReceipt);
+  assert.equal(resA.ok, true);
+  assert.equal(resA.ed25519Valid, true);
+  assert.equal(resA.payloadHashValid, true);
+  assert.equal(resA.htlcPreimageValid, false);
+  assert.equal(resA.tamperDetected, true);
+  assert.equal(resA.valid, false);
+
+  // Case B: Mutating 1 byte of preimage after signing fails BOTH Ed25519 and HTLC checks
+  const validReceipt = await signPortableReceipt({
+    receiptVersion: PORTABLE_RECEIPT_VERSION,
+    sessionId: "sess_good_then_flip",
+    expertId: "minho-sea-fundraising",
+    expertName: "Minho Park",
+    railMode: "live_fiber",
+    settlementAsset: "CKB",
+    fundingTxHash: VERIFIED_PUDGE_PROOF.channel.fundingTxHash,
+    openingHoldPaymentHash: paymentHash,
+    openingHoldPreimage: `0x${preimageBytes.toString("hex")}`,
+    slicePaymentHashes: [],
+    totalCkb: 15,
+    totalUsd: 3.75,
+    settledAt: "2026-12-09T06:03:00.000Z",
+  });
+  const flipped = { ...validReceipt, openingHoldPreimage: wrongPreimageHex };
+  const resB = await verifyPortableReceipt(flipped);
+  assert.equal(resB.ed25519Valid, false);
+  assert.equal(resB.htlcPreimageValid, false);
+  assert.equal(resB.tamperDetected, true);
+  assert.equal(resB.valid, false);
+});
+
+test("RUSD UDT spec, decimal math, and fnn v0.10.1 script builders produce exact wire payloads", () => {
+  assert.equal(RUSD_DECIMALS, 8);
+  assert.equal(
+    RUSD_UDT_SPEC.code_hash,
+    "0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a",
+  );
+  assert.equal(RUSD_UDT_SPEC.hash_type, "type");
+  assert.equal(RUSD_UDT_SPEC.decimals, 8);
+  assert.equal(RUSD_UDT_SPEC.auto_accept_amount, 1_000_000_000);
+  assert.equal(RUSD_UDT_SPEC.min_tlc_value, "0x0");
+
+  // Exact 8-decimal RUSD unit math & CKB conversions
+  assert.equal(usdToRusdUnits(0.5), 50_000_000n);
+  assert.equal(usdToRusdUnits(2.5), 250_000_000n);
+  assert.equal(usdToRusdUnits(100), 10_000_000_000n);
+  assert.equal(rusdUnitsToUsd("0x2faf080"), 0.5);
+  assert.equal(rusdUnitsToUsd(250_000_000n), 2.5);
+  assert.equal(usdToCkb(0.5), 2);
+  assert.equal(usdToCkb(2.5), 10);
+
+  // RUSD Hold Invoice payload includes udt_type_script and payment_hash (no payment_preimage)
+  const rusdHold = buildUdtInvoiceParams({
+    amountUsd: 2.5,
+    asset: "RUSD",
+    paymentHash: VERIFIED_PUDGE_PROOF.holdSettleProof.paymentHash,
+    description: "RUSD hold test",
+  });
+  assert.equal(rusdHold.amount, "0xee6b280"); // 250_000_000 = $2.50 RUSD
+  assert.equal(rusdHold.currency, "Fibt");
+  assert.equal(rusdHold.hash_algorithm, "sha256");
+  assert.equal(rusdHold.payment_hash, VERIFIED_PUDGE_PROOF.holdSettleProof.paymentHash);
+  assert.equal(rusdHold.payment_preimage, undefined);
+  assert.deepEqual(rusdHold.udt_type_script, RUSD_UDT_SPEC.script);
+
+  // Native CKB slice omits udt_type_script and converts $0.50 -> 2 CKB -> 0xbebc200 shannons
+  const ckbSlice = buildUdtInvoiceParams({
+    amountUsd: 0.5,
+    asset: "CKB",
+  });
+  assert.equal(ckbSlice.amount, "0xbebc200");
+  assert.equal(ckbSlice.udt_type_script, undefined);
+
+  // Mutual exclusivity guard matching fnn v0.10.1 rpc/invoice.rs
+  assert.throws(() =>
+    buildUdtInvoiceParams({
+      amountUsd: 1,
+      asset: "RUSD",
+      paymentHash: VERIFIED_PUDGE_PROOF.holdSettleProof.paymentHash,
+      paymentPreimage: VERIFIED_PUDGE_PROOF.holdSettleProof.paymentPreimage,
+    }),
+  );
+
+  // Open channel builder attaches funding_udt_type_script for RUSD and omits for CKB
+  const rusdCh = buildUdtOpenChannelParams({
+    peerPubkey: VERIFIED_PUDGE_PROOF.nodeB.pubkey,
+    fundingUsd: 100,
+    asset: "RUSD",
+  });
+  assert.equal(rusdCh.funding_amount, "0x2540be400"); // 10_000_000_000 = 100 RUSD
+  assert.deepEqual(rusdCh.funding_udt_type_script, RUSD_UDT_SPEC.script);
+  assert.equal(rusdCh.tlc_min_value, "0x0");
+
+  const ckbCh = buildUdtOpenChannelParams({
+    peerPubkey: VERIFIED_PUDGE_PROOF.nodeB.pubkey,
+    fundingUsd: 100,
+    asset: "CKB",
+  });
+  assert.equal(ckbCh.funding_amount, "0x9502f9000"); // 400 CKB = 40_000_000_000 shannons
+  assert.equal(ckbCh.funding_udt_type_script, undefined);
+
+  // Protocol spec builder exposes copyable JSON-RPC examples and honest disclosure
+  const spec = buildRusdProtocolSpec({
+    mode: "sandbox_verified_proof",
+    expertNodePubkey: VERIFIED_PUDGE_PROOF.nodeB.pubkey,
+    sampleHoldPaymentHash: VERIFIED_PUDGE_PROOF.holdSettleProof.paymentHash,
+  });
+  assert.equal(spec.ok, true);
+  assert.equal(spec.activeDemoAsset, "CKB");
+  assert.equal(spec.examples.openChannelRusd100Usd.method, "open_channel");
+  assert.equal(spec.examples.holdInvoiceRusd250Usd.method, "new_invoice");
+  assert.equal(spec.examples.streamingSliceRusd050Usd.params[0].amount, "0x2faf080");
 });

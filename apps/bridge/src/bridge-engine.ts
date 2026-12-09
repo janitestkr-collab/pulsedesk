@@ -3,17 +3,22 @@ import { performance } from "node:perf_hooks";
 import {
   CURATED_EXPERTS,
   DISPLAY_USD_PER_CKB,
+  PORTABLE_RECEIPT_VERSION,
   VERIFIED_PUDGE_PROOF,
   attachAffordability,
+  buildRusdProtocolSpec,
   ckbToShannons,
   ckbToUsd,
   computeEconomicsComparison,
+  generateReceiptIssuerKeyPair,
   getExpertById,
   hexToShannons,
   round1,
   round4,
   shannonsToCkb,
   shannonsToHex,
+  signPortableReceipt,
+  verifyPortableReceipt,
   type ChannelSnapshot,
   type ChatMessage,
   type CreateSessionInput,
@@ -22,10 +27,15 @@ import {
   type FiberRpcAuditEvent,
   type HoldInvoiceRecord,
   type NodeSnapshot,
+  type PortableIncomeReceipt,
+  type ReceiptIssuerKeyPair,
+  type ReceiptVerificationResult,
+  type RusdProtocolSpecResponse,
   type SessionReceipt,
   type SessionRecord,
   type SliceReceipt,
   type StatusResponse,
+  type VerifyPortableReceiptOptions,
 } from "@pulsedesk/shared";
 import { FiberRpcClient, pollUntil, sleep, type FiberChannel, type FiberNodeInfo } from "./fiber-rpc.js";
 
@@ -74,11 +84,49 @@ export class LiveFiberBridgeEngine {
 
   private cachedNodeBPubkey: string | null = null;
   private cachedChannel: ChannelSnapshot | null = null;
+  private issuerKeyPairPromise: Promise<ReceiptIssuerKeyPair> | null = null;
 
   constructor(options: BridgeEngineOptions = {}) {
     this.nodeA = new FiberRpcClient("nodeA", options.nodeARpcUrl ?? "http://127.0.0.1:8227");
     this.nodeB = new FiberRpcClient("nodeB", options.nodeBRpcUrl ?? "http://127.0.0.1:8237");
     this.bridgeUrl = options.bridgeUrl ?? "http://127.0.0.1:3001";
+  }
+
+  private getIssuerKeyPair(): Promise<ReceiptIssuerKeyPair> {
+    if (!this.issuerKeyPairPromise) {
+      this.issuerKeyPairPromise = generateReceiptIssuerKeyPair();
+    }
+    return this.issuerKeyPairPromise;
+  }
+
+  async verifyReceipt(
+    input: unknown,
+    options?: VerifyPortableReceiptOptions,
+  ): Promise<ReceiptVerificationResult> {
+    return verifyPortableReceipt(input, options);
+  }
+
+  async getRusdProtocolSpec(): Promise<RusdProtocolSpecResponse> {
+    let expertNodePubkey = this.cachedNodeBPubkey ?? VERIFIED_PUDGE_PROOF.nodeB.pubkey;
+    let liveNodeUdtWhitelist: unknown[] | undefined;
+
+    try {
+      const infoB = (await this.nodeB.nodeInfo()).result;
+      expertNodePubkey = infoB.pubkey;
+      this.cachedNodeBPubkey = infoB.pubkey;
+      if (Array.isArray(infoB.udt_cfg_infos)) {
+        liveNodeUdtWhitelist = infoB.udt_cfg_infos;
+      }
+    } catch {
+      // Allow spec inspection even if local nodes are currently offline
+    }
+
+    return buildRusdProtocolSpec({
+      mode: "live_fiber",
+      expertNodePubkey,
+      sampleHoldPaymentHash: VERIFIED_PUDGE_PROOF.holdSettleProof.paymentHash,
+      liveNodeUdtWhitelist,
+    });
   }
 
   subscribe(listener: (event: BridgeStreamEvent) => void): () => void {
@@ -1170,13 +1218,21 @@ export class LiveFiberBridgeEngine {
     mode: "live_fiber";
     session: SessionRecord;
     receipt: SessionReceipt;
+    portableReceipt?: PortableIncomeReceipt;
     channel: ChannelSnapshot;
   }> {
     return this.withSessionLock(sessionId, async () => {
       const session = this.getSession(sessionId);
       if (session.state === "SETTLED" && session.receipt) {
         const ch = await this.refreshChannel();
-        return { mode: "live_fiber", session, receipt: session.receipt, channel: ch };
+        const existingPortable = session.portableReceipt ?? session.receipt.portableReceipt;
+        return {
+          mode: "live_fiber",
+          session,
+          receipt: session.receipt,
+          portableReceipt: existingPortable,
+          channel: ch,
+        };
       }
       if (session.state !== "ACTIVE") {
         throw new HttpError(
@@ -1219,6 +1275,26 @@ export class LiveFiberBridgeEngine {
         openingHoldSettled: true,
       });
 
+      const issuerKeyPair = await this.getIssuerKeyPair();
+      const portableReceipt = await signPortableReceipt(
+        {
+          receiptVersion: PORTABLE_RECEIPT_VERSION,
+          sessionId: session.id,
+          expertId: session.expertId,
+          expertName: session.expert.name,
+          railMode: "live_fiber",
+          settlementAsset: "CKB",
+          fundingTxHash: channel.fundingTxHash,
+          openingHoldPaymentHash: session.hold?.paymentHash ?? "",
+          openingHoldPreimage: session.hold?.preimageRevealed ?? "",
+          slicePaymentHashes: session.slices.map((s) => s.paymentHash),
+          totalCkb: totalPaidCkb,
+          totalUsd: totalPaidUsd,
+          settledAt: nowIso,
+        },
+        issuerKeyPair,
+      );
+
       const receipt: SessionReceipt = {
         outcome: "SETTLED",
         durationSec: billedDurationSec,
@@ -1240,6 +1316,7 @@ export class LiveFiberBridgeEngine {
         pudgeExplorerUrl: channel.pudgeExplorerUrl,
         economics,
         finalizedAt: nowIso,
+        portableReceipt,
       };
 
       session.state = "SETTLED";
@@ -1249,13 +1326,14 @@ export class LiveFiberBridgeEngine {
       session.totalPaidUsd = totalPaidUsd;
       session.channel = channel;
       session.receipt = receipt;
+      session.portableReceipt = portableReceipt;
       session.presence.meteringPaused = true;
       session.presence.pauseReason = "Session ended cleanly";
       session.chat.push({
         id: `msg_${randomUUID().slice(0, 8)}`,
         sender: "system",
         senderName: "PulseDesk",
-        text: `Session ended cleanly by ${input.endedBy === "expert" ? session.expert.name : session.learnerName}. Total settled: ${totalPaidCkb} CKB (${session.slices.length} streaming slices, avg ${avgSettlementMs}ms).`,
+        text: `Session ended cleanly by ${input.endedBy === "expert" ? session.expert.name : session.learnerName}. Total settled: ${totalPaidCkb} CKB (${session.slices.length} streaming slices, avg ${avgSettlementMs}ms). Ed25519 portable income receipt signed.`,
         timestamp: nowIso,
       });
 
@@ -1263,7 +1341,7 @@ export class LiveFiberBridgeEngine {
         sessionId,
         node: "bridge",
         method: "session_finalize",
-        summary: `Session settled cleanly — ${totalPaidCkb} CKB (${session.slices.length} slices, $0 platform fee)`,
+        summary: `Session settled cleanly — ${totalPaidCkb} CKB (${session.slices.length} slices, $0 platform fee, Ed25519 receipt signed)`,
         status: "SETTLED",
         latencyMs: avgSettlementMs,
         amountCkb: totalPaidCkb,
@@ -1273,6 +1351,8 @@ export class LiveFiberBridgeEngine {
           totalPaidCkb,
           nodeA_local_ckb: channel.localBalanceCkb,
           nodeB_remote_ckb: channel.remoteBalanceCkb,
+          portableReceiptSha256: portableReceipt.sha256PayloadHash,
+          issuerPublicKeyHex: portableReceipt.issuerPublicKeyHex,
         },
       });
 
@@ -1282,6 +1362,7 @@ export class LiveFiberBridgeEngine {
         mode: "live_fiber",
         session,
         receipt,
+        portableReceipt,
         channel,
       };
     });

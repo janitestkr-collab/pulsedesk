@@ -148,3 +148,32 @@ PulseDesk maps every stage of a live 1:1 session directly onto `fnn v0.10.1` JSO
 - **SEA & Korea Fiat On/Off-Ramp Licensing:** Converting `RUSD` to local IDR/PHP/KRW requires licensed local partners (e.g., Bappebti/OJK-regulated exchanges and BI-compliant QRIS rails in Indonesia; VASP-compliant rails in Korea). We will never run an unlicensed fiat ramp ourselves.
 - **LSP Liquidity & `RUSD` Adoption Risk:** Early tutors need inbound `RUSD` channel capacity before their first session.
 - **Where MDI Ventures / BRI Ventures mentorship would help most:** Structuring compliant Indonesian/SEA `RUSD`-to-IDR off-ramp partnerships (QRIS / bank payout partners), navigating OJK digital asset rules for non-custodial freelancer tools, and piloting with Indonesian edtech/bootcamp networks.
+
+---
+
+## Quest 3 — "Final Project Deliverables" (Pre-Staged Copy-Ready Pack · Opens Final Week `Dec 12–18`)
+
+> Use the exact verified links below once Quest 3 goes live on CKBoost (hard deadline **`2026-12-18 23:59 UTC`** / **`2026-12-19 08:59 KST`**). Do NOT push repo commits after the deadline during judging!
+
+1. **Hosted Live Product URL (Interactive Sandbox + Verified Pudge Proof + Direct Booking Links):**
+   `https://pulsedesk.quiet-ledger-27a12e8884b5.workers.dev`
+   *(Example 0% BYOC Direct Link-in-Bio URL: `https://pulsedesk.quiet-ledger-27a12e8884b5.workers.dev/?expert=dina-ielts-english`)*
+2. **Public Open-Source Repository (MIT License):**
+   `https://github.com/janitestkr-collab/pulsedesk`
+3. **Executive Pitch Deck + Technical Appendix PDF (8 Slides, BRI/MDI Ventures Edition):**
+   `https://github.com/janitestkr-collab/pulsedesk/blob/main/docs/PulseDesk-Pitch-Deck.pdf`
+   *(Direct download mirror: `https://github.com/janitestkr-collab/pulsedesk/releases/download/v1.0.0/PulseDesk-Pitch-Deck.pdf`)*
+4. **Live 2-Node Pudge Testnet Demo Video (1:48, 3-Layer Audio):**
+   `https://youtu.be/_CvFdjhtriA`
+   *(MP4 mirror: `https://github.com/janitestkr-collab/pulsedesk/releases/download/v1.0.0/demo-pulsedesk.mp4`)*
+5. **Architecture Diagram (Publication-Grade SVG):**
+   `https://github.com/janitestkr-collab/pulsedesk/blob/main/docs/architecture.svg`
+6. **On-Chain Pudge Testnet Channel Funding Transaction:**
+   `https://pudge.explorer.nervos.org/transaction/0x26949681a78079ce7add33174a3b04f378af8f54d4f76e7273d7d541489cee0f`
+7. **Raw Live 2-Node Benchmark & Ed25519 Portable Receipt Verification Log:**
+   `https://github.com/janitestkr-collab/pulsedesk/blob/main/docs/live-bridge-e2e-proof.json`
+8. **v2.0 Key Upgrades Since Quest 2:**
+   - **Portable Ed25519 Income Certificates (`POST /api/receipts/verify` + 1-Click `+$0.01` Tamper Test + JSON Download):** Cryptographically binds Pudge funding TX, Hold `payment_hash` + revealed `preimage` (`SHA-256` verified), and every 30s slice hash with zero learner PII — turning off-platform tutor earnings into bankable micro-credit proof.
+   - **Native `RUSD` UDT Protocol Readiness (`GET /api/protocol/rusd-spec` + Fiber Proof Inspector Panel):** Verified `liveNodeRusdWhitelisted: true` on `fnn v0.10.1` (`code_hash 0x1142755a...`, `8 decimals`) with copyable JSON-RPC templates.
+   - **Direct Booking Link-in-Bio (`?expert=<id>`):** 1-click copyable 0%-fee expert desk URL demonstrating single-player BYOC GTM with zero two-sided marketplace cold start.
+   - **Empirical Browser WASM Decision Memo:** Benchmarked `@nervosnetwork/fiber-js` (`+645.6 MB RAM`/node, `2m 06s` channel cold-start, `0 CKB` public `wss://` inbound liquidity), validating our dual-mode Native `fnn v0.10.1` Bridge + JoyID/Hosted LSP mainnet roadmap.

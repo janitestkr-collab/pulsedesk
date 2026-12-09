@@ -207,6 +207,81 @@ test("Flow 2: Hold Lock -> Join Settle -> 3 Streaming Slices -> Disconnect Guard
   assert.equal(audit.status, 200);
   assert.ok(audit.json.events.some((e) => e.id === "aud_pudge_proof_settle" && e.simulated === false));
   assert.ok(audit.json.events.some((e) => e.sessionId === id && e.simulated === true));
+
+  // Settled session attaches Ed25519 + HTLC portable income receipt
+  const portable = ended.json.portableReceipt;
+  assert.ok(portable, "Expected portableReceipt on settled endSession response");
+  assert.deepEqual(ended.json.receipt.portableReceipt, portable);
+  assert.deepEqual(ended.json.session.portableReceipt, portable);
+  assert.equal(portable.receiptVersion, "pulsedesk-income-v1");
+  assert.equal(portable.railMode, "sandbox_verified_proof");
+  assert.equal(portable.settlementAsset, "CKB");
+  assert.equal(portable.totalCkb, 16);
+  assert.equal(portable.totalUsd, 4);
+  assert.equal(portable.slicePaymentHashes.length, 3);
+  assert.equal(portable.openingHoldPaymentHash, locked.json.hold.paymentHash);
+  assert.equal(portable.openingHoldPreimage, joined.json.session.hold.preimageRevealed);
+
+  // Verify unmodified receipt via POST /api/receipts/verify
+  const verified = await call(app, "POST", "/api/receipts/verify", portable);
+  assert.equal(verified.status, 200);
+  assert.equal(verified.json.ok, true);
+  assert.equal(verified.json.valid, true);
+  assert.equal(verified.json.ed25519Valid, true);
+  assert.equal(verified.json.htlcPreimageValid, true);
+  assert.equal(verified.json.tamperDetected, false);
+  assert.ok(Array.isArray(verified.json.checks) && verified.json.checks.length === 5);
+
+  // Verify wrapped payload { receipt } works identically
+  const wrappedVerify = await call(app, "POST", "/api/receipts/verify", { receipt: portable });
+  assert.equal(wrappedVerify.status, 200);
+  assert.equal(wrappedVerify.json.valid, true);
+
+  // 1-byte tampered totalUsd must be caught by POST /api/receipts/verify
+  const tamperedUsd = await call(app, "POST", "/api/receipts/verify", {
+    ...portable,
+    totalUsd: 4.01,
+  });
+  assert.equal(tamperedUsd.status, 200);
+  assert.equal(tamperedUsd.json.valid, false);
+  assert.equal(tamperedUsd.json.ed25519Valid, false);
+  assert.equal(tamperedUsd.json.tamperDetected, true);
+
+  // Mismatched HTLC preimage must fail htlcPreimageValid
+  const badPreimage = await call(app, "POST", "/api/receipts/verify", {
+    ...portable,
+    openingHoldPreimage: "0x" + "ab".repeat(32),
+  });
+  assert.equal(badPreimage.status, 200);
+  assert.equal(badPreimage.json.valid, false);
+  assert.equal(badPreimage.json.htlcPreimageValid, false);
+  assert.equal(badPreimage.json.tamperDetected, true);
+});
+
+test("GET /api/protocol/rusd-spec exposes verified fnn v0.10.1 RUSD UDT wire contract", async () => {
+  const app = createSandboxWorkerApp();
+  const res = await call(app, "GET", "/api/protocol/rusd-spec");
+  assert.equal(res.status, 200);
+  assert.equal(res.json.ok, true);
+  assert.equal(res.json.mode, "sandbox_verified_proof");
+  assert.equal(res.json.activeDemoAsset, "CKB");
+  assert.equal(res.json.activeDemoCurrency, "Fibt");
+  assert.equal(
+    res.json.rusdSpec.code_hash,
+    "0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a",
+  );
+  assert.equal(res.json.rusdSpec.hash_type, "type");
+  assert.equal(res.json.rusdSpec.decimals, 8);
+  assert.equal(res.json.rusdSpec.min_tlc_value, "0x0");
+  assert.equal(res.json.examples.openChannelRusd100Usd.method, "open_channel");
+  assert.equal(
+    res.json.examples.openChannelRusd100Usd.params[0].funding_udt_type_script.code_hash,
+    "0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a",
+  );
+  assert.equal(res.json.examples.holdInvoiceRusd250Usd.method, "new_invoice");
+  assert.equal(res.json.examples.holdInvoiceRusd250Usd.params[0].amount, "0xee6b280");
+  assert.equal(res.json.examples.streamingSliceRusd050Usd.params[0].amount, "0x2faf080");
+  assert.equal(res.json.examples.streamingSliceCkb050Usd.params[0].udt_type_script, undefined);
 });
 
 test("CORS preflight and sandbox reset work cleanly", async () => {

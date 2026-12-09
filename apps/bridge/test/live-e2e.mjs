@@ -4,6 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { verifyPortableReceipt } from "@pulsedesk/shared";
 import { createBridgeServer } from "../dist/server.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -111,9 +112,12 @@ async function main() {
     mode: "live_fiber",
     bridgeUrl: BRIDGE_URL,
     nodes: {},
+    peerConnectivityProof: null,
+    rusdProtocolSpecVerified: null,
     channelInitial: null,
     flow1_noShowAutoRefund: null,
     flow2_liveMeteredSession: null,
+    portableReceiptVerification: null,
     channelFinal: null,
     sseVerified: false,
     auditEventsCount: 0,
@@ -162,7 +166,65 @@ async function main() {
       nodeA: statusRes.json.nodeA,
       nodeB: statusRes.json.nodeB,
     };
+    assert.ok(statusRes.json.nodeA.connectedPeers >= 1, "Expected nodeA connectedPeers >= 1");
+    assert.ok(statusRes.json.nodeB.connectedPeers >= 1, "Expected nodeB connectedPeers >= 1");
+    proof.peerConnectivityProof = {
+      nodeAPubkey: statusRes.json.nodeA.pubkey,
+      nodeAConnectedPeers: statusRes.json.nodeA.connectedPeers,
+      nodeBPubkey: statusRes.json.nodeB.pubkey,
+      nodeBConnectedPeers: statusRes.json.nodeB.connectedPeers,
+      channelState: statusRes.json.channel.state,
+      channelId: statusRes.json.channel.channelId,
+      fundingTxHash: statusRes.json.channel.fundingTxHash,
+      verifiedAt: new Date().toISOString(),
+    };
     proof.channelInitial = statusRes.json.channel;
+
+    // 3b. Verify GET /api/protocol/rusd-spec on live Bridge (including live node udt_cfg_infos)
+    const rusdSpecRes = await api("GET", "/api/protocol/rusd-spec");
+    assert.equal(rusdSpecRes.status, 200, `RUSD spec failed: ${JSON.stringify(rusdSpecRes.json)}`);
+    assert.equal(rusdSpecRes.json.ok, true);
+    assert.equal(rusdSpecRes.json.mode, "live_fiber");
+    assert.equal(
+      rusdSpecRes.json.rusdSpec.code_hash,
+      "0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a",
+    );
+    assert.equal(rusdSpecRes.json.rusdSpec.decimals, 8);
+    assert.equal(rusdSpecRes.json.examples.holdInvoiceRusd250Usd.params[0].amount, "0xee6b280");
+    assert.equal(
+      rusdSpecRes.json.examples.openChannelRusd100Usd.params[0].funding_udt_type_script.code_hash,
+      "0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a",
+    );
+    const liveRusdWhitelisted =
+      Array.isArray(rusdSpecRes.json.liveNodeUdtWhitelist) &&
+      rusdSpecRes.json.liveNodeUdtWhitelist.some(
+        (u) =>
+          u &&
+          u.name === "RUSD" &&
+          u.script?.code_hash ===
+            "0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a",
+      );
+    assert.equal(
+      liveRusdWhitelisted,
+      true,
+      `Expected live fnn v0.10.1 nodeB udt_cfg_infos to whitelist RUSD, got: ${JSON.stringify(rusdSpecRes.json.liveNodeUdtWhitelist)}`,
+    );
+    proof.rusdProtocolSpecVerified = {
+      code_hash: rusdSpecRes.json.rusdSpec.code_hash,
+      hash_type: rusdSpecRes.json.rusdSpec.hash_type,
+      args: rusdSpecRes.json.rusdSpec.args,
+      decimals: rusdSpecRes.json.rusdSpec.decimals,
+      auto_accept_amount: rusdSpecRes.json.rusdSpec.auto_accept_amount,
+      min_tlc_value: rusdSpecRes.json.rusdSpec.min_tlc_value,
+      liveNodeRusdWhitelisted: liveRusdWhitelisted,
+      sampleHoldInvoiceRusdAmountHex:
+        rusdSpecRes.json.examples.holdInvoiceRusd250Usd.params[0].amount,
+      sampleOpenChannelRusdAmountHex:
+        rusdSpecRes.json.examples.openChannelRusd100Usd.params[0].funding_amount,
+    };
+    console.log(
+      `[E2E] RUSD spec verified! liveNodeRusdWhitelisted=${liveRusdWhitelisted} | peers: nodeA=${statusRes.json.nodeA.connectedPeers}, nodeB=${statusRes.json.nodeB.connectedPeers}`,
+    );
 
     const expertsRes = await api("GET", "/api/experts");
     assert.equal(expertsRes.status, 200);
@@ -317,6 +379,84 @@ async function main() {
     assert.equal(f2End.json.receipt.totalPaidCkb, 7);
     assert.equal(f2End.json.receipt.streamingSlicesCount, 2);
     assert.equal(f2End.json.receipt.economics.pulsedesk.platformFeeUsd, 0);
+
+    // Verify live Ed25519 + HTLC Portable Income Receipt attached to SETTLED session
+    const portableReceipt = f2End.json.portableReceipt;
+    assert.ok(portableReceipt, "Expected portableReceipt on live settled session");
+    assert.deepEqual(f2End.json.receipt.portableReceipt, portableReceipt);
+    assert.equal(portableReceipt.receiptVersion, "pulsedesk-income-v1");
+    assert.equal(portableReceipt.railMode, "live_fiber");
+    assert.equal(portableReceipt.settlementAsset, "CKB");
+    assert.equal(portableReceipt.totalCkb, 7);
+    assert.equal(portableReceipt.totalUsd, 1.75);
+    assert.equal(portableReceipt.slicePaymentHashes.length, 2);
+    assert.equal(portableReceipt.openingHoldPaymentHash, f2Lock.json.hold.paymentHash);
+    assert.equal(portableReceipt.openingHoldPreimage, f2Join.json.session.hold.preimageRevealed);
+
+    // Independent verification via Bridge POST /api/receipts/verify
+    const liveVerifyRes = await api("POST", "/api/receipts/verify", portableReceipt);
+    assert.equal(liveVerifyRes.status, 200);
+    assert.equal(liveVerifyRes.json.ok, true);
+    assert.equal(liveVerifyRes.json.valid, true);
+    assert.equal(liveVerifyRes.json.ed25519Valid, true);
+    assert.equal(liveVerifyRes.json.htlcPreimageValid, true);
+    assert.equal(liveVerifyRes.json.payloadHashValid, true);
+    assert.equal(liveVerifyRes.json.tamperDetected, false);
+
+    // Offline client-side verification via @pulsedesk/shared pure WebCrypto
+    const offlineVerify = await verifyPortableReceipt(portableReceipt);
+    assert.equal(offlineVerify.valid, true);
+    assert.equal(offlineVerify.ed25519Valid, true);
+    assert.equal(offlineVerify.htlcPreimageValid, true);
+    assert.equal(offlineVerify.tamperDetected, false);
+
+    // Tamper tests against live Bridge verifier
+    const tamperUsdRes = await api("POST", "/api/receipts/verify", {
+      ...portableReceipt,
+      totalUsd: 1.76,
+    });
+    assert.equal(tamperUsdRes.status, 200);
+    assert.equal(tamperUsdRes.json.valid, false);
+    assert.equal(tamperUsdRes.json.ed25519Valid, false);
+    assert.equal(tamperUsdRes.json.tamperDetected, true);
+
+    const tamperPreimageRes = await api("POST", "/api/receipts/verify", {
+      ...portableReceipt,
+      openingHoldPreimage: "0x" + "11".repeat(32),
+    });
+    assert.equal(tamperPreimageRes.status, 200);
+    assert.equal(tamperPreimageRes.json.valid, false);
+    assert.equal(tamperPreimageRes.json.htlcPreimageValid, false);
+    assert.equal(tamperPreimageRes.json.tamperDetected, true);
+
+    proof.portableReceiptVerification = {
+      portableReceipt,
+      liveApiVerify: {
+        valid: liveVerifyRes.json.valid,
+        ed25519Valid: liveVerifyRes.json.ed25519Valid,
+        htlcPreimageValid: liveVerifyRes.json.htlcPreimageValid,
+        payloadHashValid: liveVerifyRes.json.payloadHashValid,
+        tamperDetected: liveVerifyRes.json.tamperDetected,
+        checksPassed: liveVerifyRes.json.checks.filter((c) => c.passed).length,
+        checksTotal: liveVerifyRes.json.checks.length,
+      },
+      offlineWebCryptoVerify: {
+        valid: offlineVerify.valid,
+        ed25519Valid: offlineVerify.ed25519Valid,
+        htlcPreimageValid: offlineVerify.htlcPreimageValid,
+        tamperDetected: offlineVerify.tamperDetected,
+      },
+      tamperDetectionChecks: {
+        tamperedTotalUsdCaught:
+          tamperUsdRes.json.tamperDetected === true && tamperUsdRes.json.ed25519Valid === false,
+        tamperedPreimageCaught:
+          tamperPreimageRes.json.tamperDetected === true &&
+          tamperPreimageRes.json.htlcPreimageValid === false,
+      },
+    };
+    console.log(
+      `[E2E] Live Ed25519 + HTLC Receipt PASS! railMode=${portableReceipt.railMode} | ed25519Valid=true | htlcPreimageValid=true | sha256=${portableReceipt.sha256PayloadHash.slice(0, 18)}...`,
+    );
 
     const f2AfterLocal = BigInt(f2End.json.channel.localBalanceShannons);
     const f2AfterRemote = BigInt(f2End.json.channel.remoteBalanceShannons);

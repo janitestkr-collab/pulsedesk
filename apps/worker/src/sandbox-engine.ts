@@ -1,18 +1,23 @@
 import {
   CURATED_EXPERTS,
   DISPLAY_USD_PER_CKB,
+  PORTABLE_RECEIPT_VERSION,
   VERIFIED_PUDGE_PROOF,
   attachAffordability,
+  buildRusdProtocolSpec,
   ckbToShannons,
   ckbToUsd,
   computeEconomicsComparison,
   createInitialSandboxChannel,
   createProofNodeSnapshots,
+  generateReceiptIssuerKeyPair,
   getExpertById,
   round1,
   round4,
   shannonsToCkb,
   shannonsToHex,
+  signPortableReceipt,
+  verifyPortableReceipt,
   type ChannelSnapshot,
   type ChatMessage,
   type CreateSessionInput,
@@ -20,10 +25,15 @@ import {
   type ExpertWithAffordability,
   type FiberRpcAuditEvent,
   type HoldInvoiceRecord,
+  type PortableIncomeReceipt,
+  type ReceiptIssuerKeyPair,
+  type ReceiptVerificationResult,
+  type RusdProtocolSpecResponse,
   type SessionReceipt,
   type SessionRecord,
   type SliceReceipt,
   type StatusResponse,
+  type VerifyPortableReceiptOptions,
 } from "@pulsedesk/shared";
 
 export class SandboxHttpError extends Error {
@@ -83,6 +93,7 @@ export class SandboxFiberEngine {
   private receivedTlcShannons: bigint;
   private channelUpdatedAt: string;
   private readonly nodes = createProofNodeSnapshots();
+  private issuerKeyPairPromise: Promise<ReceiptIssuerKeyPair> | null = null;
 
   constructor() {
     const initial = createInitialSandboxChannel();
@@ -92,6 +103,28 @@ export class SandboxFiberEngine {
     this.receivedTlcShannons = 0n;
     this.channelUpdatedAt = initial.updatedAt;
     this.seedInitialProofAudit();
+  }
+
+  private getIssuerKeyPair(): Promise<ReceiptIssuerKeyPair> {
+    if (!this.issuerKeyPairPromise) {
+      this.issuerKeyPairPromise = generateReceiptIssuerKeyPair();
+    }
+    return this.issuerKeyPairPromise;
+  }
+
+  verifyReceipt(
+    input: unknown,
+    options?: VerifyPortableReceiptOptions,
+  ): Promise<ReceiptVerificationResult> {
+    return verifyPortableReceipt(input, options);
+  }
+
+  getRusdProtocolSpec(): RusdProtocolSpecResponse {
+    return buildRusdProtocolSpec({
+      mode: "sandbox_verified_proof",
+      expertNodePubkey: this.nodes.nodeB.pubkey,
+      sampleHoldPaymentHash: VERIFIED_PUDGE_PROOF.holdSettleProof.paymentHash,
+    });
   }
 
   private seedInitialProofAudit(): void {
@@ -921,21 +954,24 @@ export class SandboxFiberEngine {
     return { mode: "sandbox_verified_proof", presence: session.presence, session };
   }
 
-  endSession(
+  async endSession(
     sessionId: string,
     input: { endedBy?: "learner" | "expert"; reason?: string } = {},
-  ): {
+  ): Promise<{
     mode: "sandbox_verified_proof";
     session: SessionRecord;
     receipt: SessionReceipt;
+    portableReceipt?: PortableIncomeReceipt;
     channel: ChannelSnapshot;
-  } {
+  }> {
     const session = this.getSession(sessionId);
     if (session.state === "SETTLED" && session.receipt) {
+      const existingPortable = session.portableReceipt ?? session.receipt.portableReceipt;
       return {
         mode: "sandbox_verified_proof",
         session,
         receipt: session.receipt,
+        portableReceipt: existingPortable,
         channel: this.getChannelSnapshot(),
       };
     }
@@ -979,6 +1015,26 @@ export class SandboxFiberEngine {
       openingHoldSettled: true,
     });
 
+    const issuerKeyPair = await this.getIssuerKeyPair();
+    const portableReceipt = await signPortableReceipt(
+      {
+        receiptVersion: PORTABLE_RECEIPT_VERSION,
+        sessionId: session.id,
+        expertId: session.expertId,
+        expertName: session.expert.name,
+        railMode: "sandbox_verified_proof",
+        settlementAsset: "CKB",
+        fundingTxHash: channel.fundingTxHash,
+        openingHoldPaymentHash: session.hold?.paymentHash ?? "",
+        openingHoldPreimage: session.hold?.preimageRevealed ?? "",
+        slicePaymentHashes: session.slices.map((s) => s.paymentHash),
+        totalCkb: totalPaidCkb,
+        totalUsd: totalPaidUsd,
+        settledAt: nowIso,
+      },
+      issuerKeyPair,
+    );
+
     const receipt: SessionReceipt = {
       outcome: "SETTLED",
       durationSec: billedDurationSec,
@@ -1000,6 +1056,7 @@ export class SandboxFiberEngine {
       pudgeExplorerUrl: channel.pudgeExplorerUrl,
       economics,
       finalizedAt: nowIso,
+      portableReceipt,
     };
 
     session.state = "SETTLED";
@@ -1009,13 +1066,14 @@ export class SandboxFiberEngine {
     session.totalPaidUsd = totalPaidUsd;
     session.channel = channel;
     session.receipt = receipt;
+    session.portableReceipt = portableReceipt;
     session.presence.meteringPaused = true;
     session.presence.pauseReason = "Session ended cleanly";
     session.chat.push({
       id: shortId("msg"),
       sender: "system",
       senderName: "PulseDesk",
-      text: `Session ended cleanly by ${input.endedBy === "expert" ? session.expert.name : session.learnerName}. Total settled: ${totalPaidCkb} CKB (${session.slices.length} slices).`,
+      text: `Session ended cleanly by ${input.endedBy === "expert" ? session.expert.name : session.learnerName}. Total settled: ${totalPaidCkb} CKB (${session.slices.length} slices). Ed25519 portable income receipt signed.`,
       timestamp: nowIso,
     });
 
@@ -1023,16 +1081,21 @@ export class SandboxFiberEngine {
       sessionId,
       node: "bridge",
       method: "session_finalize",
-      summary: `[Sandbox] Session settled cleanly — ${totalPaidCkb} CKB (${session.slices.length} slices, $0 platform fee)`,
+      summary: `[Sandbox] Session settled cleanly — ${totalPaidCkb} CKB (${session.slices.length} slices, $0 platform fee, Ed25519 receipt signed)`,
       status: "SETTLED",
       latencyMs: avgSettlementMs,
       amountCkb: totalPaidCkb,
+      rawResult: {
+        portableReceiptSha256: portableReceipt.sha256PayloadHash,
+        issuerPublicKeyHex: portableReceipt.issuerPublicKeyHex,
+      },
     });
 
     return {
       mode: "sandbox_verified_proof",
       session,
       receipt,
+      portableReceipt,
       channel,
     };
   }

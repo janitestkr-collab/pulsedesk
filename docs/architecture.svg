@@ -1,0 +1,289 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 860" width="1440" height="860" role="img" aria-labelledby="pulsedesk-arch-title pulsedesk-arch-desc">
+  <title id="pulsedesk-arch-title">PulseDesk Dual-Mode Fiber Architecture and Hold-Invoice State Machine</title>
+  <desc id="pulsedesk-arch-desc">System architecture showing PulseDesk consumer studio switching between a 10.96 KB Cloudflare Worker sandbox and a local Fiber Bridge connected to two fnn v0.10.1 nodes on CKB Pudge Testnet, paired with the Hold-Invoice cancel and per-30-second streaming state machine.</desc>
+  <defs>
+    <style>
+      .font-sans { font-family: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif; }
+      .font-mono { font-family: 'IBM Plex Mono', 'Cascadia Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    </style>
+    <marker id="arrow-muted" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+      <polygon points="0 0, 9 3.5, 0 7" fill="#57534E"/>
+    </marker>
+    <marker id="arrow-emerald" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+      <polygon points="0 0, 9 3.5, 0 7" fill="#047857"/>
+    </marker>
+    <marker id="arrow-amber" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+      <polygon points="0 0, 9 3.5, 0 7" fill="#B45309"/>
+    </marker>
+    <marker id="arrow-blue" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+      <polygon points="0 0, 9 3.5, 0 7" fill="#1D4ED8"/>
+    </marker>
+  </defs>
+
+  <!-- 1. Canvas Background -->
+  <rect x="0" y="0" width="1440" height="860" fill="#FAFAF9"/>
+
+  <!-- 2. Editorial Header -->
+  <g id="header">
+    <!-- PulseDesk Brand Icon -->
+    <rect x="36" y="24" width="44" height="44" rx="10" fill="#047857"/>
+    <path d="M43 47h7.8L56.2 35.8 62.2 56.2 66.6 47H73" fill="none" stroke="#ECFDF5" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <text x="96" y="45" class="font-sans" font-size="22" font-weight="700" fill="#0F172A" letter-spacing="-0.02em">PulseDesk · System Architecture &amp; Hold-Invoice State Machine</text>
+    <text x="96" y="67" class="font-sans" font-size="13.5" font-weight="400" fill="#475569">Zero-custody pay-per-30-second expert rail on Nervos Fiber (fnn v0.10.1) · Verified Pudge Testnet channel 0x26949681...89cee0f</text>
+
+    <!-- Header Provenance Tag -->
+    <rect x="1152" y="28" width="252" height="36" rx="6" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+    <circle cx="1172" cy="46" r="4.5" fill="#047857"/>
+    <text x="1186" y="50" class="font-mono" font-size="12" font-weight="600" fill="#065F46">LIVE PUDGE · &lt;200ms PROOF</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- PANEL 01: DUAL-MODE SYSTEM ARCHITECTURE                                -->
+  <!-- ====================================================================== -->
+  <g id="panel-01">
+    <!-- Outer Panel Frame -->
+    <rect x="36" y="88" width="1368" height="328" rx="8" fill="#FFFFFF" stroke="#E7E5E4" stroke-width="1"/>
+    <text x="60" y="116" class="font-mono" font-size="12" font-weight="700" fill="#047857" letter-spacing="0.08em">01 · DUAL-MODE SYSTEM ARCHITECTURE</text>
+    <text x="1380" y="116" class="font-sans" font-size="12.5" font-weight="500" fill="#57534E" text-anchor="end">Zero-install Judge Sandbox  ↔  Real 2-Node Local Fiber Rail  →  Managed LSP Production Path</text>
+    <line x1="60" y1="128" x2="1380" y2="128" stroke="#F0EEEB" stroke-width="1"/>
+
+    <!-- Zone Container: Real fnn v0.10.1 Nodes (painted BEFORE arrows & nodes) -->
+    <rect x="740" y="140" width="352" height="260" rx="8" fill="#FAFAF9" stroke="#D6D3D1" stroke-width="1" stroke-dasharray="5,4"/>
+    <rect x="756" y="132" width="232" height="18" rx="2" fill="#FFFFFF"/>
+    <text x="764" y="145" class="font-mono" font-size="12" font-weight="600" fill="#57534E" letter-spacing="0.04em">FNN v0.10.1 · 400 CKB CHANNEL</text>
+
+    <!-- CONNECTORS FOR PANEL 01 (drawn BEFORE nodes) -->
+    <!-- UI -> Cloudflare Worker (straight horizontal y=196) -->
+    <line x1="284" y1="196" x2="379" y2="196" stroke="#57534E" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arrow-muted)"/>
+    <rect x="294" y="168" width="76" height="18" rx="2" fill="#FFFFFF"/>
+    <text x="332" y="181" class="font-mono" font-size="12" font-weight="600" fill="#57534E" text-anchor="middle">SANDBOX</text>
+
+    <!-- UI -> Local Fiber Bridge (straight horizontal y=332) -->
+    <line x1="284" y1="332" x2="379" y2="332" stroke="#047857" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+    <rect x="294" y="304" width="76" height="18" rx="2" fill="#FFFFFF"/>
+    <text x="332" y="317" class="font-mono" font-size="12" font-weight="600" fill="#047857" text-anchor="middle">LIVE SSE</text>
+
+    <!-- Local Fiber Bridge -> nodeA (orthogonal rounded right-angle elbow, r=8) -->
+    <path d="M 632,304 H 648 Q 656,304 656,296 V 216 Q 656,208 664,208 H 755" fill="none" stroke="#1D4ED8" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+    <rect x="660" y="180" width="74" height="18" rx="2" fill="#FFFFFF"/>
+    <text x="697" y="193" class="font-mono" font-size="12" font-weight="600" fill="#1D4ED8" text-anchor="middle">RPC :8227</text>
+
+    <!-- Local Fiber Bridge -> nodeB (straight horizontal y=344) -->
+    <line x1="632" y1="344" x2="755" y2="344" stroke="#1D4ED8" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+    <rect x="652" y="316" width="78" height="18" rx="2" fill="#FFFFFF"/>
+    <text x="691" y="329" class="font-mono" font-size="12" font-weight="600" fill="#1D4ED8" text-anchor="middle">RPC :8237</text>
+
+    <!-- nodeA <-> nodeB Pudge Payment Channel (straight vertical x=804, y=252->299) -->
+    <line x1="804" y1="252" x2="804" y2="299" stroke="#047857" stroke-width="2.2" marker-end="url(#arrow-emerald)"/>
+    <rect x="816" y="264" width="256" height="22" rx="3" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+    <text x="944" y="279" class="font-mono" font-size="12" font-weight="600" fill="#065F46" text-anchor="middle">HTLC CHANNEL · TX 0x26949681...</text>
+
+    <!-- nodeA -> CKB Pudge RPC (straight horizontal y=208) -->
+    <line x1="1076" y1="208" x2="1175" y2="208" stroke="#1D4ED8" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arrow-blue)"/>
+    <rect x="1096" y="180" width="68" height="18" rx="2" fill="#FFFFFF"/>
+    <text x="1130" y="193" class="font-mono" font-size="12" font-weight="600" fill="#1D4ED8" text-anchor="middle">L1 SYNC</text>
+
+    <!-- nodeB -> CKB Pudge RPC (straight horizontal y=344) -->
+    <line x1="1076" y1="344" x2="1175" y2="344" stroke="#1D4ED8" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arrow-blue)"/>
+    <rect x="1094" y="316" width="72" height="18" rx="2" fill="#FFFFFF"/>
+    <text x="1130" y="329" class="font-mono" font-size="12" font-weight="600" fill="#1D4ED8" text-anchor="middle">TX PROOF</text>
+
+    <!-- NODES FOR PANEL 01 -->
+    <!-- Col 1: Consumer 5-Screen UI -->
+    <rect x="60" y="148" width="224" height="244" rx="6" fill="#FFFFFF"/>
+    <rect x="60" y="148" width="224" height="244" rx="6" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+    <rect x="76" y="164" width="70" height="22" rx="2" fill="#F5F5F4" stroke="#D6D3D1" stroke-width="1"/>
+    <text x="111" y="179" class="font-mono" font-size="12" font-weight="600" fill="#475569" text-anchor="middle">WEB UI</text>
+    <text x="76" y="212" class="font-sans" font-size="16" font-weight="700" fill="#0F172A">Consumer 5-Screen UI</text>
+    <text x="76" y="236" class="font-sans" font-size="13" fill="#475569">0% crypto jargon on main flow</text>
+    <text x="76" y="258" class="font-sans" font-size="13" fill="#475569">Discover · Hold · 30s Meter</text>
+    <text x="76" y="280" class="font-sans" font-size="13" fill="#475569">Collapsible Proof Inspector</text>
+    <line x1="76" y1="300" x2="268" y2="300" stroke="#E7E5E4" stroke-width="1"/>
+    <rect x="76" y="316" width="192" height="32" rx="4" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+    <text x="172" y="336" class="font-mono" font-size="12" font-weight="600" fill="#065F46" text-anchor="middle">1-Click Rail Switch ↔</text>
+    <text x="76" y="374" class="font-mono" font-size="12" fill="#57534E">React + Vite · WCAG AA</text>
+
+    <!-- Col 2 Top: Cloudflare Worker (Hosted Sandbox) -->
+    <rect x="380" y="144" width="252" height="108" rx="6" fill="#FFFFFF"/>
+    <rect x="380" y="144" width="252" height="108" rx="6" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.2"/>
+    <rect x="396" y="156" width="84" height="22" rx="2" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1"/>
+    <text x="438" y="171" class="font-mono" font-size="12" font-weight="600" fill="#92400E" text-anchor="middle">SANDBOX</text>
+    <text x="396" y="200" class="font-sans" font-size="15.5" font-weight="700" fill="#0F172A">Cloudflare Worker</text>
+    <text x="396" y="220" class="font-mono" font-size="12" fill="#475569">10.96 KB gzip · 0 runtime deps</text>
+    <text x="396" y="238" class="font-sans" font-size="12.5" fill="#92400E">Verified Pudge Proof · 0-install</text>
+
+    <!-- Col 2 Bottom: Local Fiber Bridge (FOCAL NODE) -->
+    <rect x="380" y="272" width="252" height="120" rx="6" fill="#FFFFFF"/>
+    <rect x="380" y="272" width="252" height="120" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.8"/>
+    <rect x="396" y="284" width="112" height="22" rx="2" fill="#FFFFFF" stroke="#047857" stroke-width="1"/>
+    <text x="452" y="299" class="font-mono" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">LOCAL BRIDGE</text>
+    <text x="396" y="328" class="font-sans" font-size="15.5" font-weight="700" fill="#0F172A">Fiber Bridge (:3001)</text>
+    <text x="396" y="349" class="font-mono" font-size="12" fill="#065F46">SSE Proof + Heartbeat 409</text>
+    <text x="396" y="369" class="font-mono" font-size="12" fill="#065F46">Ed25519 Receipt Signer</text>
+
+    <!-- Col 3 Top: nodeA (Learner) -->
+    <rect x="756" y="164" width="320" height="88" rx="6" fill="#FFFFFF"/>
+    <rect x="756" y="164" width="320" height="88" rx="6" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.2"/>
+    <rect x="772" y="176" width="76" height="22" rx="2" fill="#F5F5F4" stroke="#D6D3D1" stroke-width="1"/>
+    <text x="810" y="191" class="font-mono" font-size="12" font-weight="600" fill="#475569" text-anchor="middle">LEARNER</text>
+    <text x="860" y="193" class="font-sans" font-size="15" font-weight="700" fill="#0F172A">nodeA (fnn v0.10.1)</text>
+    <text x="772" y="218" class="font-mono" font-size="12" fill="#475569">127.0.0.1:8227 · 4 peers online</text>
+    <text x="772" y="238" class="font-mono" font-size="12" font-weight="600" fill="#047857">Balance: 390.00 → 383.00 CKB</text>
+
+    <!-- Col 3 Bottom: nodeB (Expert) -->
+    <rect x="756" y="300" width="320" height="88" rx="6" fill="#FFFFFF"/>
+    <rect x="756" y="300" width="320" height="88" rx="6" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.2"/>
+    <rect x="772" y="312" width="70" height="22" rx="2" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+    <text x="807" y="327" class="font-mono" font-size="12" font-weight="600" fill="#065F46" text-anchor="middle">EXPERT</text>
+    <text x="854" y="329" class="font-sans" font-size="15" font-weight="700" fill="#0F172A">nodeB (fnn v0.10.1)</text>
+    <text x="772" y="354" class="font-mono" font-size="12" fill="#475569">127.0.0.1:8237 · 6 peers online</text>
+    <text x="772" y="374" class="font-mono" font-size="12" font-weight="600" fill="#047857">Balance: 10.00 → 17.00 CKB</text>
+
+    <!-- Col 4: CKB Pudge Testnet RPC -->
+    <rect x="1176" y="156" width="204" height="232" rx="6" fill="#FFFFFF"/>
+    <rect x="1176" y="156" width="204" height="232" rx="6" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.3"/>
+    <rect x="1192" y="170" width="84" height="22" rx="2" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+    <text x="1234" y="185" class="font-mono" font-size="12" font-weight="600" fill="#1D4ED8" text-anchor="middle">L1 CHAIN</text>
+    <text x="1192" y="216" class="font-sans" font-size="15.5" font-weight="700" fill="#0F172A">CKB Pudge RPC</text>
+    <text x="1192" y="238" class="font-mono" font-size="12" fill="#1D4ED8">testnet.ckbapp.dev</text>
+    <line x1="1192" y1="254" x2="1364" y2="254" stroke="#BFDBFE" stroke-width="1"/>
+    <text x="1192" y="276" class="font-sans" font-size="12.5" font-weight="600" fill="#0F172A">On-Chain Funding TX</text>
+    <text x="1192" y="296" class="font-mono" font-size="12" fill="#475569">0x26949681...89cee0f</text>
+    <text x="1192" y="324" class="font-sans" font-size="12.5" font-weight="600" fill="#0F172A">Production Stablecoin</text>
+    <text x="1192" y="344" class="font-mono" font-size="12" fill="#047857">RUSD UDT Whitelisted</text>
+    <text x="1192" y="368" class="font-sans" font-size="12" fill="#475569">Mainnet: Managed LSP</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- PANEL 02: HOLD-INVOICE & PER-30S STREAMING SEQUENCE                    -->
+  <!-- ====================================================================== -->
+  <g id="panel-02">
+    <!-- Outer Panel Frame -->
+    <rect x="36" y="432" width="1368" height="368" rx="8" fill="#FFFFFF" stroke="#E7E5E4" stroke-width="1"/>
+    <text x="60" y="460" class="font-mono" font-size="12" font-weight="700" fill="#047857" letter-spacing="0.08em">02 · FIBER HOLD-INVOICE &amp; PER-30S STREAMING STATE MACHINE (LIVE BENCHMARKS)</text>
+    <text x="1380" y="460" class="font-sans" font-size="12.5" font-weight="500" fill="#57534E" text-anchor="end">Zero Platform Custody · Exact 100% No-Show Auto-Refund · Sub-200ms Off-Chain Finality</text>
+    <line x1="60" y1="472" x2="1380" y2="472" stroke="#F0EEEB" stroke-width="1"/>
+
+    <!-- Combined Fragment Frames (painted BEFORE arrows & nodes) -->
+    <!-- ALT A: No-Show / Bad Fit Frame -->
+    <rect x="380" y="484" width="1000" height="128" rx="6" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.2" stroke-dasharray="5,4"/>
+    <rect x="380" y="484" width="232" height="24" rx="2" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1"/>
+    <text x="496" y="500" class="font-mono" font-size="12" font-weight="700" fill="#92400E" text-anchor="middle">ALT A · NO-SHOW / BAD FIT</text>
+
+    <!-- ALT B: Mutual Join & Streaming Frame -->
+    <rect x="380" y="628" width="1000" height="156" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.4"/>
+    <rect x="380" y="628" width="268" height="24" rx="2" fill="#FFFFFF" stroke="#047857" stroke-width="1"/>
+    <text x="514" y="644" class="font-mono" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">ALT B · MUTUAL JOIN &amp; STREAM</text>
+
+    <!-- CONNECTORS FOR PANEL 02 (drawn BEFORE nodes) -->
+    <!-- Stage 1 -> Fork A1 (orthogonal rounded right-angle elbow, r=8) -->
+    <path d="M 300,604 H 332 Q 340,604 340,596 V 566 Q 340,558 348,558 H 399" fill="none" stroke="#B45309" stroke-width="1.8" marker-end="url(#arrow-amber)"/>
+    <rect x="308" y="528" width="66" height="18" rx="2" fill="#FFFFFF"/>
+    <text x="341" y="541" class="font-mono" font-size="12" font-weight="600" fill="#92400E" text-anchor="middle">CANCEL</text>
+
+    <!-- Stage 1 -> Fork B1 (orthogonal rounded right-angle elbow, r=8) -->
+    <path d="M 300,664 H 332 Q 340,664 340,672 V 710 Q 340,718 348,718 H 399" fill="none" stroke="#047857" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+    <rect x="308" y="728" width="66" height="18" rx="2" fill="#FFFFFF"/>
+    <text x="341" y="741" class="font-mono" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">SETTLE</text>
+
+    <!-- Fork A1 -> Fork A2 (straight horizontal y=558) -->
+    <line x1="672" y1="558" x2="787" y2="558" stroke="#B45309" stroke-width="1.8" marker-end="url(#arrow-amber)"/>
+    <rect x="682" y="530" width="96" height="18" rx="2" fill="#FFFBEB"/>
+    <text x="730" y="543" class="font-mono" font-size="12" font-weight="700" fill="#92400E" text-anchor="middle">76.6–95.4ms</text>
+
+    <!-- Fork A2 -> Fork A3 (straight horizontal dashed y=558) -->
+    <line x1="1104" y1="558" x2="1167" y2="558" stroke="#B45309" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arrow-amber)"/>
+
+    <!-- Fork B1 -> Fork B2 (straight horizontal y=718) -->
+    <line x1="676" y1="718" x2="743" y2="718" stroke="#047857" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+    <rect x="682" y="690" width="52" height="18" rx="2" fill="#ECFDF5"/>
+    <text x="708" y="703" class="font-mono" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">30s</text>
+
+    <!-- Fork B2 -> Fork B3 (straight horizontal y=718) -->
+    <line x1="1048" y1="718" x2="1115" y2="718" stroke="#047857" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+    <rect x="1054" y="690" width="52" height="18" rx="2" fill="#ECFDF5"/>
+    <text x="1080" y="703" class="font-mono" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">SIGN</text>
+
+    <!-- NODES FOR PANEL 02 -->
+    <!-- Stage 1: Lock Hold -->
+    <rect x="60" y="556" width="240" height="156" rx="6" fill="#FFFFFF"/>
+    <rect x="60" y="556" width="240" height="156" rx="6" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.5"/>
+    <rect x="76" y="570" width="108" height="22" rx="2" fill="#F5F5F4" stroke="#D6D3D1" stroke-width="1"/>
+    <text x="130" y="585" class="font-mono" font-size="12" font-weight="600" fill="#475569" text-anchor="middle">1 · HOLD LOCK</text>
+    <text x="76" y="616" class="font-sans" font-size="15.5" font-weight="700" fill="#0F172A">Lock 2-Min Deposit</text>
+    <text x="76" y="638" class="font-mono" font-size="12" fill="#475569">new_invoice + send_payment</text>
+    <text x="76" y="658" class="font-mono" font-size="12" font-weight="600" fill="#047857">Lock: 107.8 ms (5 CKB HTLC)</text>
+    <rect x="76" y="672" width="208" height="26" rx="4" fill="#F5F5F4" stroke="#E7E5E4" stroke-width="1"/>
+    <text x="180" y="689" class="font-mono" font-size="12" fill="#0F172A" text-anchor="middle">Status: Received · 0 Custody</text>
+
+    <!-- Fork A1: cancel_invoice -->
+    <rect x="400" y="520" width="272" height="76" rx="6" fill="#FFFFFF"/>
+    <rect x="400" y="520" width="272" height="76" rx="6" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.3"/>
+    <text x="416" y="546" class="font-sans" font-size="15" font-weight="700" fill="#0F172A">cancel_invoice(payment_hash)</text>
+    <text x="416" y="568" class="font-mono" font-size="12" fill="#92400E">HTLC fails back atomically</text>
+    <text x="416" y="586" class="font-sans" font-size="12" fill="#57534E">Triggered on no-show or bad-fit exit</text>
+
+    <!-- Fork A2: 100% Auto-Refund -->
+    <rect x="788" y="520" width="316" height="76" rx="6" fill="#FFFFFF"/>
+    <rect x="788" y="520" width="316" height="76" rx="6" fill="#FFFFFF" stroke="#B45309" stroke-width="1.4"/>
+    <text x="804" y="546" class="font-sans" font-size="15" font-weight="700" fill="#92400E">100% Instant Auto-Refund</text>
+    <text x="804" y="568" class="font-mono" font-size="12" font-weight="600" fill="#0F172A">390.00 → 390.00 CKB · 0 shannons lost</text>
+    <text x="804" y="586" class="font-mono" font-size="12" fill="#57534E">exact100PctRefund: true · $0 fee</text>
+
+    <!-- Fork A3: Zero Support Tickets -->
+    <rect x="1168" y="524" width="196" height="68" rx="6" fill="#FFFFFF"/>
+    <rect x="1168" y="524" width="196" height="68" rx="6" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.2"/>
+    <text x="1266" y="552" class="font-sans" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="middle">0 Dispute Tickets</text>
+    <text x="1266" y="574" class="font-mono" font-size="12" fill="#92400E" text-anchor="middle">vs 5–10d Preply wait</text>
+
+    <!-- Fork B1: settle_invoice -->
+    <rect x="400" y="664" width="276" height="106" rx="6" fill="#FFFFFF"/>
+    <rect x="400" y="664" width="276" height="106" rx="6" fill="#FFFFFF" stroke="#047857" stroke-width="1.5"/>
+    <rect x="416" y="676" width="94" height="22" rx="2" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+    <text x="463" y="691" class="font-mono" font-size="12" font-weight="700" fill="#065F46" text-anchor="middle">2 · SETTLE</text>
+    <text x="416" y="718" class="font-sans" font-size="15" font-weight="700" fill="#0F172A">settle_invoice(preimage)</text>
+    <text x="416" y="739" class="font-mono" font-size="12" fill="#475569">sha256(preimage) === hash</text>
+    <text x="416" y="758" class="font-mono" font-size="12" font-weight="600" fill="#047857">90–92.8 ms · Opens live meter</text>
+
+    <!-- Fork B2: 30s Streaming + 409 Guard -->
+    <rect x="744" y="664" width="304" height="106" rx="6" fill="#FFFFFF"/>
+    <rect x="744" y="664" width="304" height="106" rx="6" fill="#FFFFFF" stroke="#047857" stroke-width="1.8"/>
+    <rect x="760" y="676" width="124" height="22" rx="2" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+    <text x="822" y="691" class="font-mono" font-size="12" font-weight="700" fill="#065F46" text-anchor="middle">3 · STREAMING</text>
+    <text x="760" y="718" class="font-sans" font-size="15" font-weight="700" fill="#0F172A">30s Slices + 409 Guard</text>
+    <text x="760" y="739" class="font-mono" font-size="12" font-weight="600" fill="#047857">108.2 / 120.6 ms (107.2 ms avg)</text>
+    <text x="760" y="758" class="font-mono" font-size="12" fill="#92400E">Peer drop → HTTP 409 freeze</text>
+
+    <!-- Fork B3: Ed25519 Portable Income Receipt -->
+    <rect x="1116" y="664" width="248" height="106" rx="6" fill="#FFFFFF"/>
+    <rect x="1116" y="664" width="248" height="106" rx="6" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+    <rect x="1132" y="676" width="102" height="22" rx="2" fill="#F5F5F4" stroke="#D6D3D1" stroke-width="1"/>
+    <text x="1183" y="691" class="font-mono" font-size="12" font-weight="600" fill="#0F172A" text-anchor="middle">4 · RECEIPT</text>
+    <text x="1132" y="718" class="font-sans" font-size="15" font-weight="700" fill="#0F172A">Ed25519 Receipt</text>
+    <text x="1132" y="739" class="font-sans" font-size="12.5" fill="#475569">Portable Verified Income Proof</text>
+    <text x="1132" y="758" class="font-mono" font-size="12" font-weight="600" fill="#047857">390→383 / 10→17 CKB · 0% Fee</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- HORIZONTAL LEGEND STRIP                                                -->
+  <!-- ====================================================================== -->
+  <g id="legend">
+    <line x1="36" y1="816" x2="1404" y2="816" stroke="#E7E5E4" stroke-width="1"/>
+    <text x="36" y="841" class="font-mono" font-size="12" font-weight="700" fill="#57534E" letter-spacing="0.08em">LEGEND</text>
+
+    <line x1="116" y1="837" x2="148" y2="837" stroke="#047857" stroke-width="2.2"/>
+    <text x="156" y="841" class="font-sans" font-size="12.5" fill="#0F172A">Fiber Settle &amp; Stream</text>
+
+    <line x1="316" y1="837" x2="348" y2="837" stroke="#B45309" stroke-width="2"/>
+    <text x="356" y="841" class="font-sans" font-size="12.5" fill="#0F172A">Auto-Refund &amp; 409 Guard</text>
+
+    <line x1="536" y1="837" x2="568" y2="837" stroke="#1D4ED8" stroke-width="1.8"/>
+    <text x="576" y="841" class="font-sans" font-size="12.5" fill="#0F172A">JSON-RPC 2.0 / L1 RPC</text>
+
+    <line x1="744" y1="837" x2="776" y2="837" stroke="#57534E" stroke-width="1.5" stroke-dasharray="5,4"/>
+    <text x="784" y="841" class="font-sans" font-size="12.5" fill="#0F172A">Sandbox / L1 Sync</text>
+
+    <text x="1404" y="841" class="font-mono" font-size="12" fill="#57534E" text-anchor="end">fnn v0.10.1 (d9b6bbd) · live-bridge-e2e-proof.json · 18 SSE events</text>
+  </g>
+</svg>

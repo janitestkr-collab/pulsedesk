@@ -1,4 +1,21 @@
 import { performance } from "node:perf_hooks";
+import {
+  RUSD_UDT_SPEC,
+  buildUdtInvoiceParams,
+  buildUdtOpenChannelParams,
+  type FiberNewInvoiceRpcParams,
+  type FiberOpenChannelRpcParams,
+  type FiberScript,
+} from "@pulsedesk/shared";
+
+export { RUSD_UDT_SPEC, buildUdtInvoiceParams, buildUdtOpenChannelParams };
+
+export interface FiberUdtCfgInfo {
+  name: string;
+  script: FiberScript;
+  auto_accept_amount?: string | number | null;
+  cell_deps?: unknown[];
+}
 
 export interface FiberNodeInfo {
   version: string;
@@ -6,6 +23,8 @@ export interface FiberNodeInfo {
   pubkey: string;
   addresses: string[];
   chain_hash: string;
+  tlc_min_value?: string;
+  udt_cfg_infos?: FiberUdtCfgInfo[];
   default_funding_lock_script?: {
     code_hash: string;
     hash_type: string;
@@ -33,14 +52,12 @@ export interface FiberChannel {
   failure_detail?: string | null;
 }
 
-export interface FiberNewInvoiceParams {
-  amount: string;
-  currency: "Fibt" | "Fibb";
-  description?: string;
-  expiry?: string;
-  payment_hash?: string;
-  payment_preimage?: string;
-  hash_algorithm?: "sha256" | "ckb_hash";
+export type FiberNewInvoiceParams = FiberNewInvoiceRpcParams;
+
+export type FiberOpenChannelParams = FiberOpenChannelRpcParams;
+
+export interface FiberOpenChannelResult {
+  temporary_channel_id: string;
 }
 
 export interface FiberNewInvoiceResult {
@@ -64,6 +81,7 @@ export interface FiberGetInvoiceResult {
 
 export interface FiberPaymentResult {
   payment_hash: string;
+  payment_preimage?: string | null;
   status: "Created" | "Inflight" | "Success" | "Failed";
   created_at?: string;
   last_updated_at?: string;
@@ -165,6 +183,10 @@ export class FiberRpcClient {
 
   listChannels(params: { pubkey?: string; include_closed?: boolean } = {}) {
     return this.call<{ channels: FiberChannel[] }>("list_channels", [params]);
+  }
+
+  openChannel(params: FiberOpenChannelParams) {
+    return this.call<FiberOpenChannelResult>("open_channel", [params]);
   }
 
   newInvoice(params: FiberNewInvoiceParams) {

@@ -114,6 +114,25 @@ export function createSandboxWorkerApp(engine = new SandboxFiberEngine()) {
         return jsonResponse(engine.getExperts());
       }
 
+      if (method === "GET" && pathname === "/api/protocol/rusd-spec") {
+        return jsonResponse(engine.getRusdProtocolSpec());
+      }
+
+      if (method === "POST" && pathname === "/api/receipts/verify") {
+        const body = await readJson(request);
+        const candidate =
+          body.receipt && typeof body.receipt === "object" && !Array.isArray(body.receipt)
+            ? body.receipt
+            : body;
+        const expectedIssuerPublicKeyHex =
+          typeof body.expectedIssuerPublicKeyHex === "string"
+            ? body.expectedIssuerPublicKeyHex
+            : undefined;
+        return jsonResponse(
+          await engine.verifyReceipt(candidate, { expectedIssuerPublicKeyHex }),
+        );
+      }
+
       if (method === "GET" && pathname === "/api/audit-log") {
         const limitParam = url.searchParams.get("limit");
         const sessionId = url.searchParams.get("sessionId") ?? undefined;
@@ -245,7 +264,7 @@ export function createSandboxWorkerApp(engine = new SandboxFiberEngine()) {
         if (method === "POST" && action === "end") {
           const body = await readJson(request);
           return jsonResponse(
-            engine.endSession(sessionId, {
+            await engine.endSession(sessionId, {
               endedBy: body.endedBy === "expert" ? "expert" : "learner",
               reason: typeof body.reason === "string" ? body.reason : undefined,
             }),

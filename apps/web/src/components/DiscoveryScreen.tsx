@@ -1,4 +1,5 @@
-import { ArrowRight, MapPin, ShieldCheck, Star } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, Check, Link2, MapPin, ShieldCheck, Star } from "lucide-react";
 import type { ExpertWithAffordability } from "@pulsedesk/shared";
 import { formatCkb, formatUsd, sanitizeConsumerCopy } from "../lib/format";
 
@@ -6,6 +7,8 @@ interface DiscoveryScreenProps {
   experts: ExpertWithAffordability[];
   loading: boolean;
   bookingExpertId: string | null;
+  focusedExpertId: string | null;
+  onClearFocusedExpert: () => void;
   onReserveExpert: (expert: ExpertWithAffordability) => void;
 }
 
@@ -13,8 +16,38 @@ export function DiscoveryScreen({
   experts,
   loading,
   bookingExpertId,
+  focusedExpertId,
+  onClearFocusedExpert,
   onReserveExpert,
 }: DiscoveryScreenProps) {
+  const [copiedExpertId, setCopiedExpertId] = useState<string | null>(null);
+
+  const matchedFocusedExpert = focusedExpertId
+    ? experts.find((expert) => expert.id === focusedExpertId) ?? null
+    : null;
+  const visibleExperts = matchedFocusedExpert ? [matchedFocusedExpert] : experts;
+
+  const handleCopyBookingLink = async (expert: ExpertWithAffordability) => {
+    const directUrl = `${window.location.origin}/?expert=${encodeURIComponent(expert.id)}`;
+    try {
+      await navigator.clipboard.writeText(directUrl);
+    } catch {
+      const fallback = document.createElement("textarea");
+      fallback.value = directUrl;
+      fallback.setAttribute("readonly", "");
+      fallback.style.position = "fixed";
+      fallback.style.opacity = "0";
+      document.body.appendChild(fallback);
+      fallback.select();
+      document.execCommand("copy");
+      document.body.removeChild(fallback);
+    }
+    setCopiedExpertId(expert.id);
+    window.setTimeout(() => {
+      setCopiedExpertId((current) => (current === expert.id ? null : current));
+    }, 2200);
+  };
+
   return (
     <div>
       <section className="hero-section">
@@ -70,14 +103,31 @@ export function DiscoveryScreen({
           </span>
         </div>
 
+        {matchedFocusedExpert && (
+          <div className="direct-link-banner" role="status">
+            <span className="direct-link-banner-copy">
+              <Link2 size={15} aria-hidden="true" />
+              Direct Booking Link Active — {matchedFocusedExpert.name} (0% direct rail fee)
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-compact"
+              onClick={onClearFocusedExpert}
+            >
+              View all experts
+            </button>
+          </div>
+        )}
+
         {loading && experts.length === 0 ? (
           <div className="loading-panel" role="status">
             Loading live experts and your session budget...
           </div>
         ) : (
           <div className="experts-grid">
-            {experts.map((expert) => {
+            {visibleExperts.map((expert) => {
               const isBooking = bookingExpertId === expert.id;
+              const isCopied = copiedExpertId === expert.id;
               return (
                 <article key={expert.id} className="expert-card">
                   <div className="expert-top">
@@ -135,22 +185,43 @@ export function DiscoveryScreen({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-full"
-                    disabled={isBooking || !expert.affordable}
-                    onClick={() => onReserveExpert(expert)}
-                    aria-label={`Reserve Live Desk with ${expert.name}`}
-                  >
-                    {isBooking ? (
-                      "Reserving Live Desk..."
-                    ) : (
-                      <>
-                        Reserve Live Desk
-                        <ArrowRight size={16} aria-hidden="true" />
-                      </>
-                    )}
-                  </button>
+                  <div className="expert-card-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-full"
+                      disabled={isBooking || !expert.affordable}
+                      onClick={() => onReserveExpert(expert)}
+                      aria-label={`Reserve Live Desk with ${expert.name}`}
+                    >
+                      {isBooking ? (
+                        "Reserving Live Desk..."
+                      ) : (
+                        <>
+                          Reserve Live Desk
+                          <ArrowRight size={16} aria-hidden="true" />
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`btn-link-copy${isCopied ? " is-copied" : ""}`}
+                      onClick={() => void handleCopyBookingLink(expert)}
+                      aria-label={`Copy direct booking link for ${expert.name}`}
+                    >
+                      {isCopied ? (
+                        <>
+                          <Check size={14} aria-hidden="true" />
+                          Direct booking link copied
+                        </>
+                      ) : (
+                        <>
+                          <Link2 size={14} aria-hidden="true" />
+                          Copy direct booking link (0% fee)
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </article>
               );
             })}

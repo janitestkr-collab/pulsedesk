@@ -34,6 +34,10 @@ export function App() {
 
   const [session, setSession] = useState<SessionRecord | null>(null);
   const [bookingExpertId, setBookingExpertId] = useState<string | null>(null);
+  const [focusedExpertId, setFocusedExpertId] = useState<string | null>(() => {
+    const raw = new URLSearchParams(window.location.search).get("expert")?.trim() ?? "";
+    return raw.length > 0 && raw.length <= 64 ? raw : null;
+  });
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [notice, setNotice] = useState<NoticeBanner | null>(null);
@@ -440,6 +444,13 @@ export function App() {
             experts={experts}
             loading={loadingExperts}
             bookingExpertId={bookingExpertId}
+            focusedExpertId={focusedExpertId}
+            onClearFocusedExpert={() => {
+              setFocusedExpertId(null);
+              const url = new URL(window.location.href);
+              url.searchParams.delete("expert");
+              window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+            }}
             onReserveExpert={handleReserveExpert}
           />
         )}
@@ -475,6 +486,7 @@ export function App() {
         {session && session.state === "SETTLED" && (
           <ReceiptScreen
             session={session}
+            rail={rail}
             activeMode={activeMode}
             busyAction={busyAction}
             onBookAnother={handleGoHome}
@@ -485,6 +497,7 @@ export function App() {
 
       <FiberProofDrawer
         open={inspectorOpen}
+        rail={rail}
         status={status}
         channel={channel}
         auditEvents={auditEvents}
