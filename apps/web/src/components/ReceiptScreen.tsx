@@ -206,9 +206,8 @@ export function ReceiptScreen({
                 Instant Settlement Receipt
               </h1>
               <p className="card-subtitle">
-                {session.expert.name} ({session.expert.role}) · Settled directly in{" "}
-                <strong className="tabular">{Math.round(receipt.avgSettlementMs || 68)}ms</strong>{" "}
-                average
+                {session.expert.name} · Avg settlement{" "}
+                <strong className="tabular">{Math.round(receipt.avgSettlementMs || 68)}ms</strong>
               </p>
             </div>
           </div>
@@ -249,7 +248,7 @@ export function ReceiptScreen({
             <div>
               <span className="receipt-total-label">Expert Net Instant Earnings</span>
               <span className="receipt-total-sub">
-                0-Day Wait · 100% available immediately · $0 minimum withdrawal
+                0-day wait · 100% instant · $0 min withdrawal
               </span>
             </div>
             <span className="receipt-total-amount">
@@ -302,7 +301,7 @@ export function ReceiptScreen({
                 Unit Economics Comparison
               </h2>
               <p className="card-subtitle">
-                How direct 30-second settlement compresses cross-border tutor &amp; mentor fees.
+                Direct 30s settlement vs legacy rails.
               </p>
             </div>
             <span className="status-badge is-emerald">Verified Instant Rail</span>
@@ -325,8 +324,7 @@ export function ReceiptScreen({
                 <div className="econ-bar-fill is-emerald" style={{ width: "100%" }} />
               </div>
               <p className="econ-item-note">
-                0% platform custody · &lt;200ms instant payout · Instant 100% auto-refund on
-                no-show.
+                0% custody · &lt;200ms payout · instant no-show refund.
               </p>
             </div>
 
@@ -351,8 +349,7 @@ export function ReceiptScreen({
                 <div className="econ-bar-fill is-loss" style={{ width: `${traditionalFeePct}%` }} />
               </div>
               <p className="econ-item-note">
-                28% average cut (18%–33% commission + FX fees) · 7–14 day payout delay · $50
-                minimum withdrawal.
+                28% fee + FX · 7–14d payout · $50 minimum.
               </p>
             </div>
 
@@ -373,9 +370,8 @@ export function ReceiptScreen({
                 <div className="econ-bar-fill is-loss" style={{ width: `${stripeFeePct}%` }} />
               </div>
               <p className="econ-item-note">
-                Charging {formatUsd(session.rateUsdPerSlice)} every 30s on cards burns{" "}
-                {formatUsd(econ.stripeMicroBilling.perSliceFeeUsd)} per slice — economically
-                impossible on card rails.
+                Burns {formatUsd(econ.stripeMicroBilling.perSliceFeeUsd)} per{" "}
+                {formatUsd(session.rateUsdPerSlice)} slice — unviable for 30s billing.
               </p>
             </div>
           </div>
@@ -386,12 +382,12 @@ export function ReceiptScreen({
               <span className="impact-stat-value">
                 +{formatUsd(econ.traditionalPlatform.expertSavingsOnPulseDeskUsd)}
               </span>
-              <span className="impact-stat-note">vs 28% incumbent take-rate</span>
+              <span className="impact-stat-note">vs 28% platform cut</span>
             </div>
             <div>
               <span className="impact-stat-label">Annualized SEA Expert Gain</span>
               <span className="impact-stat-value">+$900 / yr</span>
-              <span className="impact-stat-note">12 hrs/mo × $25/hr · 0-day payout wait</span>
+              <span className="impact-stat-note">12 hrs/mo × $25/hr · 0-day wait</span>
             </div>
           </div>
         </section>
@@ -409,11 +405,10 @@ export function ReceiptScreen({
                 </div>
                 <div>
                   <h2 className="card-title" id="portable-cert-heading">
-                    Portable Income Certificate — Signed &amp; Verifiable
+                    Portable Income Certificate
                   </h2>
                   <p className="card-subtitle">
-                    Experts keep tamper-proof earnings records for visas, leases, or loans — never
-                    locked inside a marketplace.
+                    Tamper-proof earnings record — zero client PII, never platform-locked.
                   </p>
                 </div>
               </div>
@@ -543,26 +538,24 @@ export function ReceiptScreen({
                   <p className="cert-verify-desc">
                     {isVerifiedAuthentic ? (
                       <>
-                        Rail mode:{" "}
                         <strong>
                           {formatRailModeLabel(
                             verification.result.railMode ?? portableReceipt.railMode,
                           )}
                         </strong>{" "}
-                        · Verified {formatTimestamp(verification.result.verifiedAt)} · Original
-                        signed earnings ({formatUsd(portableReceipt.totalUsd)}) confirmed intact.
+                        · Verified {formatTimestamp(verification.result.verifiedAt)} ·{" "}
+                        {formatUsd(portableReceipt.totalUsd)} earnings intact.
                       </>
                     ) : verification.kind === "tamper" ? (
                       <>
-                        Simulated +$0.01 edit ({formatUsd(portableReceipt.totalUsd)} →{" "}
-                        {formatUsd(verification.attemptedUsd)}) immediately invalidated the digital
-                        signature ({passedChecksCount}/{totalChecksCount} checks passed). Modified
-                        earnings cannot pass verification.
+                        +$0.01 edit ({formatUsd(portableReceipt.totalUsd)} →{" "}
+                        {formatUsd(verification.attemptedUsd)}) broke the signature (
+                        {passedChecksCount}/{totalChecksCount} checks).
                       </>
                     ) : (
                       <>
-                        Certificate failed cryptographic verification ({passedChecksCount}/
-                        {totalChecksCount} checks passed). Do not accept altered records.
+                        Signature check failed ({passedChecksCount}/{totalChecksCount} passed). Do
+                        not accept altered records.
                       </>
                     )}
                   </p>

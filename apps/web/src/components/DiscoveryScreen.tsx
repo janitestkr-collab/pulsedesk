@@ -55,9 +55,7 @@ export function DiscoveryScreen({
           Live 1:1 experts. Paid every 30 seconds.
         </h1>
         <p className="hero-subline">
-          Book senior mentors and tutors without prepaying an hour or losing 28% to platform
-          middlemen. Lock a protected 2-minute opening deposit with instant 100% auto-refund on
-          no-show, then pay only for the exact 30-second slices you use.
+          Pay per 30 seconds of live 1:1 coaching — 2-min no-show auto-refund, 0% platform cut.
         </p>
       </section>
 
@@ -68,11 +66,10 @@ export function DiscoveryScreen({
           </div>
           <div>
             <h2 className="trust-guarantee-title">
-              First 2 Minutes Protected — 100% Instant Auto-Refund if No-Show or Bad Fit
+              First 2 Minutes Protected — 100% Instant Auto-Refund
             </h2>
             <p className="trust-guarantee-sub">
-              Your opening deposit stays protected until both sides join live. Cancel in one click
-              with zero support tickets and zero fee loss.
+              Held until mutual join · $0 cancel fee.
             </p>
           </div>
         </div>
@@ -98,9 +95,6 @@ export function DiscoveryScreen({
           <h2 className="section-heading" id="experts-section-heading">
             Live Experts Online Now
           </h2>
-          <span className="section-meta">
-            USD-first live usage meter · Direct instant settlement
-          </span>
         </div>
 
         {matchedFocusedExpert && (
@@ -147,16 +141,15 @@ export function DiscoveryScreen({
                       <p className="expert-role">{expert.role}</p>
                       <span className="expert-location">
                         <MapPin size={13} aria-hidden="true" />
-                        {expert.location} · Replies in ~{expert.avgResponseSec}s
+                        {expert.location} · ~{expert.avgResponseSec}s reply
                       </span>
                     </div>
                   </div>
 
                   <p className="expert-headline">{sanitizeConsumerCopy(expert.headline)}</p>
-                  <p className="expert-bio">{sanitizeConsumerCopy(expert.bio)}</p>
 
                   <ul className="chip-list" aria-label={`${expert.name} specialties`}>
-                    {expert.tags.map((tag) => (
+                    {expert.tags.slice(0, 2).map((tag) => (
                       <li key={tag} className="chip">
                         {sanitizeConsumerCopy(tag)}
                       </li>
@@ -174,8 +167,7 @@ export function DiscoveryScreen({
 
                     <div className="expert-pricing-meta">
                       <span>
-                        Protected hold: <strong>{formatUsd(expert.openingHoldUsd)}</strong> (
-                        {formatCkb(expert.openingHoldCkb)})
+                        Protected hold: <strong>{formatUsd(expert.openingHoldUsd)}</strong>
                       </span>
                       <span>
                         {expert.affordable
@@ -212,12 +204,12 @@ export function DiscoveryScreen({
                       {isCopied ? (
                         <>
                           <Check size={14} aria-hidden="true" />
-                          Direct booking link copied
+                          Booking link copied
                         </>
                       ) : (
                         <>
                           <Link2 size={14} aria-hidden="true" />
-                          Copy direct booking link (0% fee)
+                          Copy 0% booking link
                         </>
                       )}
                     </button>

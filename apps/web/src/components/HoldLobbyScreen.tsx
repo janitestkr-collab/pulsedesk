@@ -101,8 +101,7 @@ export function HoldLobbyScreen({
                 $0 Fee)
               </h1>
               <p className="refund-subtitle">
-                Your protected deposit for {session.expert.name} was automatically released back to
-                your session budget. Zero support tickets, zero platform holdback.
+                Deposit returned to your budget — $0 fee, zero support tickets.
               </p>
             </div>
           </div>
@@ -147,7 +146,7 @@ export function HoldLobbyScreen({
               </div>
               <div className="term-row">
                 <dt className="term-label">Support Ticket Needed</dt>
-                <dd className="term-value is-emerald">None — automatic instant reversal</dd>
+                <dd className="term-value is-emerald">None — auto-reversed</dd>
               </div>
             </dl>
 
@@ -178,9 +177,8 @@ export function HoldLobbyScreen({
                     Deposit Protected — Waiting for {session.expert.name} to Join
                   </h1>
                   <p className="hold-shield-desc">
-                    <strong>{formatUsd(session.openingHoldUsd)}</strong> is safely held —{" "}
-                    <strong>not charged yet</strong>. It only settles if both sides join live.
-                    Cancel anytime in the protection window for an instant 100% auto-refund.
+                    <strong>{formatUsd(session.openingHoldUsd)}</strong> held — not charged until
+                    both join. Cancel anytime for a 100% instant refund.
                   </p>
                 </div>
               </div>
@@ -200,7 +198,7 @@ export function HoldLobbyScreen({
 
             <div className="budget-viz">
               <div className="budget-viz-header">
-                <span>Live Session Budget Allocation (Held, Not Spent)</span>
+                <span>Session Budget Allocation</span>
                 <span className="tabular">
                   Platform Custody: <strong>$0.00</strong>
                 </span>
@@ -255,9 +253,7 @@ export function HoldLobbyScreen({
                   <h2 className="card-title" id="lobby-actions-heading">
                     Live Session Actions
                   </h2>
-                  <p className="card-subtitle">
-                    Test either the live session start or the instant no-show auto-refund path.
-                  </p>
+                  <p className="card-subtitle">Start live or auto-refund.</p>
                 </div>
                 <span className="status-badge is-amber">
                   <Clock size={14} aria-hidden="true" />
@@ -277,11 +273,6 @@ export function HoldLobbyScreen({
                     ? "Confirming Expert Join..."
                     : "Join as Expert & Start Live Session"}
                 </button>
-                <p className="helper-note">
-                  Solo testing control: simulates {session.expert.name} joining the live desk,
-                  settles the {formatUsd(session.openingHoldUsd)} opening block in &lt;200ms, and
-                  starts the live pay-per-30s meter.
-                </p>
 
                 <button
                   type="button"
@@ -294,10 +285,6 @@ export function HoldLobbyScreen({
                     ? "Releasing 100% Auto-Refund..."
                     : "Cancel — No-Show / Not a Fit (100% Instant Refund)"}
                 </button>
-                <p className="helper-note">
-                  Instant 100% Auto-Refund · 0.1s: cancels the protected deposit with $0 fee and
-                  immediately restores {formatUsd(session.openingHoldUsd)} to your budget.
-                </p>
               </div>
             </section>
 
@@ -324,11 +311,11 @@ export function HoldLobbyScreen({
                 </div>
                 <div className="term-row">
                   <dt className="term-label">Platform Custody</dt>
-                  <dd className="term-value is-emerald">$0.00 (Direct peer-to-peer)</dd>
+                  <dd className="term-value is-emerald">$0.00 (Peer-to-peer)</dd>
                 </div>
                 <div className="term-row">
                   <dt className="term-label">No-Show Guarantee</dt>
-                  <dd className="term-value is-emerald">100% instant auto-refund</dd>
+                  <dd className="term-value is-emerald">100% instant refund</dd>
                 </div>
               </dl>
             </section>
@@ -393,7 +380,7 @@ export function HoldLobbyScreen({
               How Protected Deposits Work
             </h2>
             <p className="card-subtitle" style={{ marginBottom: 16 }}>
-              Built so neither learner nor expert ever risks wasted time or stuck funds.
+              Zero lock-in, zero stuck funds.
             </p>
             <dl className="terms-list">
               <div className="term-row">

@@ -240,9 +240,9 @@ export function LiveRoomScreen({
           <div className="workspace-block">
             <div className="workspace-block-header">
               <label htmlFor="live-scratchpad" className="field-label">
-                Shared Live Scratchpad
+                Live Scratchpad
               </label>
-              <span className="sync-meta">{syncLabel} · Live shared workspace</span>
+              <span className="sync-meta">{syncLabel}</span>
             </div>
             <textarea
               id="live-scratchpad"
@@ -266,7 +266,7 @@ export function LiveRoomScreen({
                   style={{ verticalAlign: "-2px", marginRight: 6 }}
                   aria-hidden="true"
                 />
-                Real-Time Session Chat
+                Session Chat
               </span>
               <button
                 type="button"
@@ -306,7 +306,7 @@ export function LiveRoomScreen({
             </div>
 
             <div className="quick-replies-row" aria-label="Quick message suggestions">
-              {quickReplies.map((reply) => (
+              {quickReplies.slice(0, 2).map((reply) => (
                 <button
                   key={reply}
                   type="button"
@@ -350,11 +350,10 @@ export function LiveRoomScreen({
             <div className="disconnect-banner" role="alert">
               <p className="disconnect-banner-title">
                 <PauseCircle size={17} aria-hidden="true" />
-                Connection Paused — Billing Frozen ($0 Charged for Dead Air)
+                Connection Paused — Billing Frozen ($0 Charged)
               </p>
               <p className="disconnect-banner-sub">
-                Auto-Disconnect Protection immediately halted slice billing so you are never charged
-                during a dropped connection.
+                Billing auto-halted — zero charge during drops.
               </p>
               <button
                 type="button"
@@ -391,18 +390,13 @@ export function LiveRoomScreen({
               <h2 className="meter-rate-heading tabular" id="meter-heading">
                 Live Usage Meter
               </h2>
-              <p className="meter-next-copy tabular" style={{ fontWeight: 600, color: "var(--emerald-ink)", marginBottom: 4 }}>
-                {formatUsd(session.rateUsdPerSlice)} / 30s · Direct Settlement
-              </p>
-              <p className="meter-next-copy">
+              <p className="meter-next-copy tabular" style={{ fontWeight: 600, color: isPaused ? "var(--amber-ink)" : "var(--emerald-ink)" }}>
                 {isPaused
-                  ? "Metering frozen until connection resumes"
-                  : session.demoSpeed === "fast_5s"
-                    ? `Fast demo pace: next slice in ${secondsUntilNext}s`
-                    : `Next 30s slice settles in ${secondsUntilNext}s`}
+                  ? "Meter frozen until reconnected"
+                  : `${formatUsd(session.rateUsdPerSlice)} / 30s · Direct`}
               </p>
               <span className="meter-paid-pill tabular">
-                Total so far: <strong>{formatUsd(session.totalPaidUsd)}</strong> ·{" "}
+                Total: <strong>{formatUsd(session.totalPaidUsd)}</strong> ·{" "}
                 {session.slices.length} {session.slices.length === 1 ? "slice" : "slices"}
               </span>
             </div>
@@ -411,7 +405,7 @@ export function LiveRoomScreen({
           <div className="meter-controls-block">
             <div className="control-row-label">
               <span>Billing Pace</span>
-              <span>{session.demoSpeed === "fast_5s" ? "Auto-settles every 5s" : "Standard 30s cadence"}</span>
+              <span>{session.demoSpeed === "fast_5s" ? "Every 5s" : "Every 30s"}</span>
             </div>
             <div className="pace-toggle" role="group" aria-label="Billing pace">
               <button
@@ -442,7 +436,7 @@ export function LiveRoomScreen({
                 onClick={onTickSlice}
               >
                 <Zap size={15} aria-hidden="true" />
-                {busyAction === "tick" ? "Settling..." : "Settle Next Slice Now"}
+                {busyAction === "tick" ? "Settling..." : "Settle Slice Now"}
               </button>
 
               <button
@@ -468,19 +462,19 @@ export function LiveRoomScreen({
 
           <div className="balances-strip tabular">
             <div className="balance-cell">
-              <span className="balance-label">Your Remaining Budget</span>
+              <span className="balance-label">Remaining Budget</span>
               <span className="balance-usd">{formatUsd(session.channel.localBalanceUsd)}</span>
               <span className="balance-ckb">{formatCkb(session.channel.localBalanceCkb)}</span>
             </div>
             <div className="balance-cell">
-              <span className="balance-label">Expert Instant Earnings</span>
+              <span className="balance-label">Expert Earnings</span>
               <span className="balance-usd is-emerald">{formatUsd(session.totalPaidUsd)}</span>
-              <span className="balance-ckb">{formatCkb(session.totalPaidCkb)} this session</span>
+              <span className="balance-ckb">{formatCkb(session.totalPaidCkb)}</span>
             </div>
           </div>
 
           <div className="slices-header">
-            <h3 className="slices-title">Settled Slices Feed</h3>
+            <h3 className="slices-title">Settled Slices</h3>
             <span className="sync-meta tabular">{session.slices.length + 1} settled</span>
           </div>
 
@@ -503,7 +497,7 @@ export function LiveRoomScreen({
             <li className="slice-row">
               <span className="slice-left">
                 <CheckCircle2 size={15} color="#047857" aria-hidden="true" />
-                <span className="slice-label">Opening Deposit · Confirmed</span>
+                <span className="slice-label">Opening Deposit</span>
               </span>
               <span className="slice-right">
                 <span className="slice-amount">{formatUsd(session.openingHoldUsd)}</span>
