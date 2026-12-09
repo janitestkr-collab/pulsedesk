@@ -3,7 +3,7 @@ import { ckbToShannons, ckbToUsd } from "./units.js";
 
 /**
  * Real cryptographic proof captured live against two official fnn.exe v0.10.1 nodes
- * on CKB Pudge Testnet (F:\AutonomousWork\fiber-spike\nodes\spike_result.json).
+ * on CKB Pudge Testnet (see `docs/live-bridge-e2e-proof.json`).
  * Used transparently in Interactive Sandbox mode so judges can verify the real on-chain
  * channel funding TX and measured Hold Invoice timings on pudge.explorer.nervos.org.
  */

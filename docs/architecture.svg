@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 860" width="1440" height="860" role="img" aria-labelledby="pulsedesk-arch-title pulsedesk-arch-desc">
   <title id="pulsedesk-arch-title">PulseDesk Dual-Mode Fiber Architecture and Hold-Invoice State Machine</title>
-  <desc id="pulsedesk-arch-desc">System architecture showing PulseDesk consumer studio switching between a 10.96 KB Cloudflare Worker sandbox and a local Fiber Bridge connected to two fnn v0.10.1 nodes on CKB Pudge Testnet, paired with the Hold-Invoice cancel and per-30-second streaming state machine.</desc>
+  <desc id="pulsedesk-arch-desc">System architecture showing PulseDesk consumer studio switching between a 14.58 KB Cloudflare Worker sandbox and a local Fiber Bridge connected to two fnn v0.10.1 nodes on CKB Pudge Testnet, paired with the Hold-Invoice cancel and per-30-second streaming state machine.</desc>
   <defs>
     <style>
       .font-sans { font-family: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif; }
@@ -110,7 +110,7 @@
     <rect x="396" y="156" width="84" height="22" rx="2" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1"/>
     <text x="438" y="171" class="font-mono" font-size="12" font-weight="600" fill="#92400E" text-anchor="middle">SANDBOX</text>
     <text x="396" y="200" class="font-sans" font-size="15.5" font-weight="700" fill="#0F172A">Cloudflare Worker</text>
-    <text x="396" y="220" class="font-mono" font-size="12" fill="#475569">10.96 KB gzip · 0 runtime deps</text>
+    <text x="396" y="220" class="font-mono" font-size="12" fill="#475569">14.58 KB gzip · 0 runtime deps</text>
     <text x="396" y="238" class="font-sans" font-size="12.5" fill="#92400E">Verified Pudge Proof · 0-install</text>
 
     <!-- Col 2 Bottom: Local Fiber Bridge (FOCAL NODE) -->
@@ -128,8 +128,8 @@
     <rect x="772" y="176" width="76" height="22" rx="2" fill="#F5F5F4" stroke="#D6D3D1" stroke-width="1"/>
     <text x="810" y="191" class="font-mono" font-size="12" font-weight="600" fill="#475569" text-anchor="middle">LEARNER</text>
     <text x="860" y="193" class="font-sans" font-size="15" font-weight="700" fill="#0F172A">nodeA (fnn v0.10.1)</text>
-    <text x="772" y="218" class="font-mono" font-size="12" fill="#475569">127.0.0.1:8227 · 4 peers online</text>
-    <text x="772" y="238" class="font-mono" font-size="12" font-weight="600" fill="#047857">Balance: 390.00 → 383.00 CKB</text>
+    <text x="772" y="218" class="font-mono" font-size="12" fill="#475569">127.0.0.1:8227 · 3 peers online</text>
+    <text x="772" y="238" class="font-mono" font-size="12" font-weight="600" fill="#047857">Balance: 374.60 → 367.60 CKB</text>
 
     <!-- Col 3 Bottom: nodeB (Expert) -->
     <rect x="756" y="300" width="320" height="88" rx="6" fill="#FFFFFF"/>
@@ -137,8 +137,8 @@
     <rect x="772" y="312" width="70" height="22" rx="2" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
     <text x="807" y="327" class="font-mono" font-size="12" font-weight="600" fill="#065F46" text-anchor="middle">EXPERT</text>
     <text x="854" y="329" class="font-sans" font-size="15" font-weight="700" fill="#0F172A">nodeB (fnn v0.10.1)</text>
-    <text x="772" y="354" class="font-mono" font-size="12" fill="#475569">127.0.0.1:8237 · 6 peers online</text>
-    <text x="772" y="374" class="font-mono" font-size="12" font-weight="600" fill="#047857">Balance: 10.00 → 17.00 CKB</text>
+    <text x="772" y="354" class="font-mono" font-size="12" fill="#475569">127.0.0.1:8237 · 3 peers online</text>
+    <text x="772" y="374" class="font-mono" font-size="12" font-weight="600" fill="#047857">Balance: 25.40 → 32.40 CKB</text>
 
     <!-- Col 4: CKB Pudge Testnet RPC -->
     <rect x="1176" y="156" width="204" height="232" rx="6" fill="#FFFFFF"/>
@@ -189,8 +189,8 @@
 
     <!-- Fork A1 -> Fork A2 (straight horizontal y=558) -->
     <line x1="672" y1="558" x2="787" y2="558" stroke="#B45309" stroke-width="1.8" marker-end="url(#arrow-amber)"/>
-    <rect x="682" y="530" width="96" height="18" rx="2" fill="#FFFBEB"/>
-    <text x="730" y="543" class="font-mono" font-size="12" font-weight="700" fill="#92400E" text-anchor="middle">76.6–95.4ms</text>
+    <rect x="692" y="530" width="76" height="18" rx="2" fill="#FFFBEB"/>
+    <text x="730" y="543" class="font-mono" font-size="12" font-weight="700" fill="#92400E" text-anchor="middle">89.8 ms</text>
 
     <!-- Fork A2 -> Fork A3 (straight horizontal dashed y=558) -->
     <line x1="1104" y1="558" x2="1167" y2="558" stroke="#B45309" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arrow-amber)"/>
@@ -213,7 +213,7 @@
     <text x="130" y="585" class="font-mono" font-size="12" font-weight="600" fill="#475569" text-anchor="middle">1 · HOLD LOCK</text>
     <text x="76" y="616" class="font-sans" font-size="15.5" font-weight="700" fill="#0F172A">Lock 2-Min Deposit</text>
     <text x="76" y="638" class="font-mono" font-size="12" fill="#475569">new_invoice + send_payment</text>
-    <text x="76" y="658" class="font-mono" font-size="12" font-weight="600" fill="#047857">Lock: 107.8 ms (5 CKB HTLC)</text>
+    <text x="76" y="658" class="font-mono" font-size="12" font-weight="600" fill="#047857">121.6–161.2 ms (5 CKB HTLC)</text>
     <rect x="76" y="672" width="208" height="26" rx="4" fill="#F5F5F4" stroke="#E7E5E4" stroke-width="1"/>
     <text x="180" y="689" class="font-mono" font-size="12" fill="#0F172A" text-anchor="middle">Status: Received · 0 Custody</text>
 
@@ -228,7 +228,7 @@
     <rect x="788" y="520" width="316" height="76" rx="6" fill="#FFFFFF"/>
     <rect x="788" y="520" width="316" height="76" rx="6" fill="#FFFFFF" stroke="#B45309" stroke-width="1.4"/>
     <text x="804" y="546" class="font-sans" font-size="15" font-weight="700" fill="#92400E">100% Instant Auto-Refund</text>
-    <text x="804" y="568" class="font-mono" font-size="12" font-weight="600" fill="#0F172A">390.00 → 390.00 CKB · 0 shannons lost</text>
+    <text x="804" y="568" class="font-mono" font-size="12" font-weight="600" fill="#0F172A">374.60 → 374.60 CKB · 0 shannons lost</text>
     <text x="804" y="586" class="font-mono" font-size="12" fill="#57534E">exact100PctRefund: true · $0 fee</text>
 
     <!-- Fork A3: Zero Support Tickets -->
@@ -244,7 +244,7 @@
     <text x="463" y="691" class="font-mono" font-size="12" font-weight="700" fill="#065F46" text-anchor="middle">2 · SETTLE</text>
     <text x="416" y="718" class="font-sans" font-size="15" font-weight="700" fill="#0F172A">settle_invoice(preimage)</text>
     <text x="416" y="739" class="font-mono" font-size="12" fill="#475569">sha256(preimage) === hash</text>
-    <text x="416" y="758" class="font-mono" font-size="12" font-weight="600" fill="#047857">90–92.8 ms · Opens live meter</text>
+    <text x="416" y="758" class="font-mono" font-size="12" font-weight="600" fill="#047857">28.0 ms · Opens live meter</text>
 
     <!-- Fork B2: 30s Streaming + 409 Guard -->
     <rect x="744" y="664" width="304" height="106" rx="6" fill="#FFFFFF"/>
@@ -252,7 +252,7 @@
     <rect x="760" y="676" width="124" height="22" rx="2" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
     <text x="822" y="691" class="font-mono" font-size="12" font-weight="700" fill="#065F46" text-anchor="middle">3 · STREAMING</text>
     <text x="760" y="718" class="font-sans" font-size="15" font-weight="700" fill="#0F172A">30s Slices + 409 Guard</text>
-    <text x="760" y="739" class="font-mono" font-size="12" font-weight="600" fill="#047857">108.2 / 120.6 ms (107.2 ms avg)</text>
+    <text x="760" y="739" class="font-mono" font-size="12" font-weight="600" fill="#047857">108.1 / 107.6 ms (81.2 ms avg)</text>
     <text x="760" y="758" class="font-mono" font-size="12" fill="#92400E">Peer drop → HTTP 409 freeze</text>
 
     <!-- Fork B3: Ed25519 Portable Income Receipt -->
@@ -261,8 +261,8 @@
     <rect x="1132" y="676" width="102" height="22" rx="2" fill="#F5F5F4" stroke="#D6D3D1" stroke-width="1"/>
     <text x="1183" y="691" class="font-mono" font-size="12" font-weight="600" fill="#0F172A" text-anchor="middle">4 · RECEIPT</text>
     <text x="1132" y="718" class="font-sans" font-size="15" font-weight="700" fill="#0F172A">Ed25519 Receipt</text>
-    <text x="1132" y="739" class="font-sans" font-size="12.5" fill="#475569">Portable Verified Income Proof</text>
-    <text x="1132" y="758" class="font-mono" font-size="12" font-weight="600" fill="#047857">390→383 / 10→17 CKB · 0% Fee</text>
+    <text x="1132" y="739" class="font-sans" font-size="12.5" fill="#475569">5/5 Verify · +$0.01 Tamper Guard</text>
+    <text x="1132" y="758" class="font-mono" font-size="12" font-weight="600" fill="#047857">374.6→367.6 / 25.4→32.4 CKB</text>
   </g>
 
   <!-- ====================================================================== -->

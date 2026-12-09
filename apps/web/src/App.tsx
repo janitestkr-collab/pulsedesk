@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, X } from "lucide-react";
 import type {
   ChannelSnapshot,
@@ -41,15 +41,18 @@ export function App() {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [notice, setNotice] = useState<NoticeBanner | null>(null);
+  const syncSeqRef = useRef(0);
 
   const activeMode: RuntimeMode = status?.mode ?? "sandbox_verified_proof";
 
   const refreshRailData = useCallback(async (targetRail: RailPreference) => {
+    const seq = ++syncSeqRef.current;
     const [nextStatus, nextExperts, nextAudit] = await Promise.all([
       pulseApi.getStatus(targetRail),
       pulseApi.getExperts(targetRail),
       pulseApi.getAuditLog(targetRail, 80),
     ]);
+    if (seq !== syncSeqRef.current) return;
     setStatus(nextStatus);
     setChannel(nextExperts.channel);
     setExperts(nextExperts.experts);
@@ -189,6 +192,7 @@ export function App() {
 
   const syncAuditAfterMutation = useCallback(
     async (newEvents?: FiberRpcAuditEvent[]) => {
+      const seq = ++syncSeqRef.current;
       if (newEvents && newEvents.length > 0) {
         setAuditEvents((prev) => {
           const seen = new Set(prev.map((e) => e.id));
@@ -204,6 +208,7 @@ export function App() {
           pulseApi.getAuditLog(rail, 80),
           pulseApi.getExperts(rail),
         ]);
+        if (seq !== syncSeqRef.current) return;
         setAuditEvents(nextAudit.events);
         setExperts(nextExperts.experts);
         setChannel(nextExperts.channel);
@@ -232,8 +237,10 @@ export function App() {
         expertId: expert.id,
         demoSpeed: "real_30s",
       });
+      syncSeqRef.current += 1;
       setSession(res.session);
       setChannel(res.session.channel);
+      setBookingExpertId(null);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       reportError(err, "Unable to reserve live desk.");
@@ -250,7 +257,8 @@ export function App() {
       const res = await pulseApi.lockHold(rail, session.id);
       setSession(res.session);
       setChannel(res.channel);
-      await syncAuditAfterMutation(res.auditEvents);
+      setBusyAction(null);
+      void syncAuditAfterMutation(res.auditEvents).catch(() => {});
     } catch (err) {
       reportError(err, "Failed to lock protected deposit.");
     } finally {
@@ -266,7 +274,8 @@ export function App() {
       const res = await pulseApi.cancelHold(rail, session.id, "No-show or bad fit");
       setSession(res.session);
       setChannel(res.channel);
-      await syncAuditAfterMutation(res.auditEvents);
+      setBusyAction(null);
+      void syncAuditAfterMutation(res.auditEvents).catch(() => {});
     } catch (err) {
       reportError(err, "Failed to cancel protected deposit.");
     } finally {
@@ -282,8 +291,9 @@ export function App() {
       const res = await pulseApi.joinStart(rail, session.id);
       setSession(res.session);
       setChannel(res.channel);
-      await syncAuditAfterMutation(res.auditEvents);
+      setBusyAction(null);
       window.scrollTo({ top: 0, behavior: "smooth" });
+      void syncAuditAfterMutation(res.auditEvents).catch(() => {});
     } catch (err) {
       reportError(err, "Failed to start live session.");
     } finally {
@@ -298,7 +308,8 @@ export function App() {
       const res = await pulseApi.tickSlice(rail, session.id);
       setSession(res.session);
       setChannel(res.channel);
-      await syncAuditAfterMutation(res.auditEvents);
+      setBusyAction(null);
+      void syncAuditAfterMutation(res.auditEvents).catch(() => {});
     } catch (err) {
       reportError(err, "Unable to settle billing slice.");
     } finally {
@@ -312,6 +323,7 @@ export function App() {
     try {
       const res = await pulseApi.setSpeed(rail, session.id, demoSpeed);
       setSession(res.session);
+      setBusyAction(null);
     } catch (err) {
       reportError(err, "Failed to change billing pace.");
     } finally {
@@ -333,7 +345,8 @@ export function App() {
           : undefined,
       });
       setSession(res.session);
-      await syncAuditAfterMutation();
+      setBusyAction(null);
+      void syncAuditAfterMutation().catch(() => {});
     } catch (err) {
       reportError(err, "Failed to update connection heartbeat.");
     } finally {
@@ -369,8 +382,9 @@ export function App() {
       const res = await pulseApi.endSession(rail, session.id, { endedBy: "learner" });
       setSession(res.session);
       setChannel(res.channel);
-      await syncAuditAfterMutation();
+      setBusyAction(null);
       window.scrollTo({ top: 0, behavior: "smooth" });
+      void syncAuditAfterMutation().catch(() => {});
     } catch (err) {
       reportError(err, "Failed to end session cleanly.");
     } finally {

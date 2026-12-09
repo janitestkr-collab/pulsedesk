@@ -34,7 +34,7 @@
 Independent tutors and software mentors across Southeast Asia, Korea, and global remote markets hit four concrete payment barriers today:
 
 1. **Extractive Marketplace Cuts & Payout Friction:** Preply takes 100% on trial lessons and 18–33% ongoing plus 3–5% FX drag (`$50` withdrawal floor, 7–14 day wait); Codementor takes ~20% plus card fees.
-2. **Card Floors Break Pay-Per-Minute Billing:** Stripe's `$0.30 + 2.9%` per-charge floor makes a `$0.25` 30-second slice lose **`124.0%`** to fees (and `$0.50` lose `62.9%`), forcing 60-minute prepayments.
+2. **Card Floors Break Pay-Per-Minute Billing:** Stripe's `$0.30 + 2.9%` per-charge floor makes a `$0.25` 30-second slice lose **`122.9%`** to fees (and `$0.50` lose `62.9%`), forcing 60-minute prepayments.
 3. **Custodial Escrow & Refund Tickets:** Holding deposits on a platform balance sheet triggers money-transmitter obligations, 5–10 day refund tickets, and friendly-fraud chargebacks.
 4. **No Bankable Proof of Cross-Border Freelance Earnings:** Tutors paid off-platform across chat apps lack verifiable income history when applying for local MSME credit or leases.
 
@@ -58,7 +58,7 @@ Full raw JSON evidence: [`docs/live-bridge-e2e-proof.json`](docs/live-bridge-e2e
 | Architecture | Platform Custody | No-Show Auto-Refund | 30s Live Streaming & Drop Guard | Portable Income Proof | Direct Take Rate |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Preply / Codementor** | Custodial escrow | Manual ticket (5–10d) | No (30–60m prepaid block) | Walled garden | 18–33% + FX |
-| **Stripe Payment Links** | Card processor | Manual refund + chargebacks | Economically impossible (`124%` fee floor) | PDF invoice only | `$0.30 + 2.9%` |
+| **Stripe Payment Links** | Card processor | Manual refund + chargebacks | Economically impossible (`122.9%` fee floor) | PDF invoice only | `$0.30 + 2.9%` |
 | **Custodial Streaming Relays** | **Yes (hosted wallet custody)** | None (no Hold Invoice) | Streaming only | None | Varies |
 | **Lump-Sum Milestone Escrow** | Non-custodial | Milestone release only | No per-30s metering / drop guard | Optional | Low |
 | **PulseDesk (Nervos Fiber)** | **Zero custody (P2P HTLC)** | **`<90ms` (`cancel_invoice`, `0` loss)** | **Yes (30s slices + `HTTP 409` guard)** | **Yes (Ed25519 + HTLC chain)** | **`0%` BYOC** (`3%` opt-in dir.) |
@@ -102,7 +102,7 @@ During prototyping we benchmarked **`@nervosnetwork/fiber-js`** in-browser WASM 
 ```text
 packages/shared/   # Domain contracts, unit-economics math, RFC 8410 Ed25519 receipt verifier, RUSD UDT builders
 apps/bridge/       # Local Node 20+ Fiber Bridge (:3001) talking JSON-RPC 2.0 to fnn v0.10.1 (:8227 & :8237) + SSE
-apps/worker/       # Cloudflare Worker (14.57 KB gzipped, 0 runtime npm deps) serving UI + honest sandbox + verify APIs
+apps/worker/       # Cloudflare Worker (14.58 KB gzipped, 0 runtime npm deps) serving UI + honest sandbox + verify APIs
 apps/web/          # Zero-jargon 5-screen consumer studio, ?expert= deep-links, Ed25519 Certificate UI, RUSD Proof Drawer
 docs/              # architecture.svg, PulseDesk-Pitch-Deck.pdf, live-bridge-e2e-proof.json, CKBoost Quest Pack, screens/
 ```

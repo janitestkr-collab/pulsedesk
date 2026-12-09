@@ -9,8 +9,13 @@ import { createBridgeServer } from "../dist/server.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../../..");
-const SPIKE_ROOT = process.env.FIBER_SPIKE_ROOT ?? "F:\\AutonomousWork\\fiber-spike";
-const FNN_BIN = path.join(SPIKE_ROOT, "bin", "fnn.exe");
+const FIBER_NODES_ROOT =
+  process.env.FIBER_NODES_ROOT ?? path.resolve(REPO_ROOT, ".fiber-nodes");
+const FNN_BIN = path.join(
+  FIBER_NODES_ROOT,
+  "bin",
+  process.platform === "win32" ? "fnn.exe" : "fnn",
+);
 const LOG_DIR = path.join(REPO_ROOT, "logs");
 const PROOF_OUT = path.join(REPO_ROOT, "docs", "live-bridge-e2e-proof.json");
 const PASSWORD = process.env.FIBER_SECRET_KEY_PASSWORD ?? "spike-testnet-pass-2026";
@@ -99,7 +104,10 @@ function countRunningFnn() {
 }
 
 async function main() {
-  assert.ok(fs.existsSync(FNN_BIN), `Missing fnn.exe at ${FNN_BIN}`);
+  assert.ok(
+    fs.existsSync(FNN_BIN),
+    `Missing Fiber daemon binary at ${FNN_BIN}. Place fnn v0.10.1 in <FIBER_NODES_ROOT>/bin/ with nodeA/nodeB configs in <FIBER_NODES_ROOT>/nodes/, or set FIBER_NODES_ROOT=/path/to/fiber-nodes.`,
+  );
   forceCleanupAllFnn();
 
   const childProcs = [];
@@ -125,7 +133,7 @@ async function main() {
   };
 
   try {
-    // 1. Boot live nodeA and nodeB from F:\AutonomousWork\fiber-spike\nodes\
+    // 1. Boot live nodeA and nodeB from <FIBER_NODES_ROOT>/nodes/
     const env = {
       ...process.env,
       FIBER_SECRET_KEY_PASSWORD: PASSWORD,
@@ -133,9 +141,12 @@ async function main() {
     };
 
     for (const name of ["nodeA", "nodeB"]) {
-      const nodeDir = path.join(SPIKE_ROOT, "nodes", name);
+      const nodeDir = path.join(FIBER_NODES_ROOT, "nodes", name);
       const cfgPath = path.join(nodeDir, "config.yml");
-      assert.ok(fs.existsSync(cfgPath), `Missing config ${cfgPath}`);
+      assert.ok(
+        fs.existsSync(cfgPath),
+        `Missing config for ${name} at ${cfgPath}. Set FIBER_NODES_ROOT to a directory containing bin/ and nodes/{nodeA,nodeB}/config.yml.`,
+      );
       const fd = fs.openSync(path.join(LOG_DIR, `e2e-${name}.log`), "w");
       logFds.push(fd);
       const proc = spawn(FNN_BIN, ["-c", cfgPath, "-d", nodeDir], {

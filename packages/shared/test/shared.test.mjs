@@ -87,11 +87,32 @@ test("economics comparison computes 0% PulseDesk vs 28% traditional & Stripe $0.
   assert.equal(econ.traditionalPlatform.expertNetUsd, 2.88);
   assert.equal(econ.traditionalPlatform.expertSavingsOnPulseDeskUsd, 1.12);
 
-  // Stripe on $0.50 slice: $0.30 + 2.9% ($0.0145) = $0.31 -> 62.0% effective fee (rounded 2dp -> 0.31)
+  // Stripe on $0.50 slice: unrounded $0.30 + 2.9% ($0.0145) = $0.3145 -> 62.9% effective fee (perSliceFeeUsd $0.31)
   assert.equal(econ.stripeMicroBilling.economicallyImpossible, true);
-  assert.ok(econ.stripeMicroBilling.perSliceEffectiveFeePct >= 60);
-  // 4 events (1 hold + 3 slices) * $0.30 = $1.20 + $4.00 * 2.9% ($0.116) = $1.32
+  assert.equal(econ.stripeMicroBilling.perSliceFeeUsd, 0.31);
+  assert.equal(econ.stripeMicroBilling.perSliceEffectiveFeePct, 62.9);
+  // 4 events (1 hold + 3 slices) * $0.30 = $1.20 + $4.00 * 2.9% ($0.116) = $1.316 -> $1.32 (32.9%)
   assert.equal(econ.stripeMicroBilling.totalFeesIfBilledPerSliceUsd, 1.32);
+  assert.equal(econ.stripeMicroBilling.totalEffectiveFeePct, 32.9);
+
+  // Verify exact unrounded-fee effective percentage across all slice rates ($0.25, $0.30, $0.50, $0.75)
+  const expectedByRate = [
+    [0.25, 0.31, 122.9],
+    [0.3, 0.31, 102.9],
+    [0.5, 0.31, 62.9],
+    [0.75, 0.32, 42.9],
+  ];
+  for (const [rate, expectedFeeUsd, expectedPct] of expectedByRate) {
+    const sample = computeEconomicsComparison({
+      sessionTotalUsd: rate * 4,
+      sessionTotalCkb: rate * 16,
+      sliceCount: 4,
+      rateUsdPerSlice: rate,
+      openingHoldSettled: false,
+    });
+    assert.equal(sample.stripeMicroBilling.perSliceFeeUsd, expectedFeeUsd);
+    assert.equal(sample.stripeMicroBilling.perSliceEffectiveFeePct, expectedPct);
+  }
 });
 
 test("verified Pudge Testnet proof embeds exact funding TX and real hold latencies", () => {

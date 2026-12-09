@@ -1,5 +1,5 @@
 param(
-  [string]$SpikeRoot = "F:\AutonomousWork\fiber-spike",
+  [string]$SpikeRoot = $(if ($env:FIBER_NODES_ROOT) { $env:FIBER_NODES_ROOT } else { Join-Path (Resolve-Path (Join-Path $PSScriptRoot "..")) ".fiber-nodes" }),
   [string]$Password = $(if ($env:FIBER_SECRET_KEY_PASSWORD) { $env:FIBER_SECRET_KEY_PASSWORD } else { "spike-testnet-pass-2026" }),
   [switch]$WithBridge
 )
@@ -12,7 +12,7 @@ $LogDir = Join-Path $RepoRoot "logs"
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
 if (-not (Test-Path $FnnBin)) {
-  throw "fnn.exe not found at $FnnBin"
+  throw "fnn.exe not found at $FnnBin. Place fnn v0.10.1 at <FIBER_NODES_ROOT>\bin\fnn.exe with nodeA/nodeB configs under <FIBER_NODES_ROOT>\nodes\, then set `$env:FIBER_NODES_ROOT or pass -SpikeRoot <path>."
 }
 
 function Invoke-FiberRpc {
@@ -56,7 +56,7 @@ foreach ($name in @("nodeA", "nodeB")) {
   $outLog = Join-Path $LogDir "$name.stdout.log"
   $errLog = Join-Path $LogDir "$name.stderr.log"
   if (-not (Test-Path $cfgPath)) {
-    throw "Missing config for $name at $cfgPath"
+    throw "Missing config for $name at $cfgPath. Ensure <FIBER_NODES_ROOT>\nodes\$name\config.yml exists, or set `$env:FIBER_NODES_ROOT / pass -SpikeRoot <path>."
   }
   Write-Host "[PulseDesk] Starting $name ($cfgPath)..." -ForegroundColor Cyan
   Start-Process -FilePath $FnnBin `

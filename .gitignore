@@ -6,3 +6,7 @@ dist/
 *.tsbuildinfo
 .DS_Store
 docs/*.mp4
+
+research/
+
+docs/pitch/

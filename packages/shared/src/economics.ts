@@ -26,18 +26,19 @@ export function computeEconomicsComparison(input: ComputeEconomicsInput): Econom
   const traditionalExpertNetUsd = round2(Math.max(0, sessionTotalUsd - traditionalFeeUsd));
   const expertSavingsUsd = round2(sessionTotalUsd - traditionalExpertNetUsd);
 
-  const perSliceFeeUsd = round2(
-    STRIPE_FIXED_FEE_USD + rateUsdPerSlice * (STRIPE_PERCENT_FEE_PCT / 100),
-  );
-  const perSliceEffectiveFeePct = round1((perSliceFeeUsd / rateUsdPerSlice) * 100);
+  const rawPerSliceFeeUsd =
+    STRIPE_FIXED_FEE_USD + rateUsdPerSlice * (STRIPE_PERCENT_FEE_PCT / 100);
+  const perSliceFeeUsd = round2(rawPerSliceFeeUsd);
+  const perSliceEffectiveFeePct = round1((rawPerSliceFeeUsd / rateUsdPerSlice) * 100);
 
   const billableEvents = sliceCount + (input.openingHoldSettled ? 1 : 0);
-  const totalStripeFeesUsd =
+  const rawTotalStripeFeesUsd =
     billableEvents > 0
-      ? round2(billableEvents * STRIPE_FIXED_FEE_USD + sessionTotalUsd * (STRIPE_PERCENT_FEE_PCT / 100))
+      ? billableEvents * STRIPE_FIXED_FEE_USD + sessionTotalUsd * (STRIPE_PERCENT_FEE_PCT / 100)
       : 0;
+  const totalStripeFeesUsd = round2(rawTotalStripeFeesUsd);
   const totalEffectiveFeePct =
-    sessionTotalUsd > 0 ? round1((totalStripeFeesUsd / sessionTotalUsd) * 100) : perSliceEffectiveFeePct;
+    sessionTotalUsd > 0 ? round1((rawTotalStripeFeesUsd / sessionTotalUsd) * 100) : perSliceEffectiveFeePct;
 
   return {
     sessionTotalUsd,
