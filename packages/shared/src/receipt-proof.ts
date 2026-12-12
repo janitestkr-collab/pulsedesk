@@ -124,7 +124,7 @@ export async function computeReceiptPayloadHash(
  */
 export async function generateReceiptIssuerKeyPair(): Promise<ReceiptIssuerKeyPair> {
   const subtle = getSubtleCrypto();
-  const generated = await subtle.generateKey(ED25519_ALGO, true, ["sign", "verify"]);
+  const generated = await subtle.generateKey(ED25519_ALGO, false, ["sign", "verify"]);
   if (!isKeyPairLike(generated)) {
     throw new Error("WebCrypto Ed25519 generateKey did not return a CryptoKeyPair.");
   }
@@ -185,6 +185,16 @@ function extractValidPayload(
 ): { payload: PortableIncomeReceiptPayload | null; missingFields: string[] } {
   const missing: string[] = [];
 
+  // Unsigned additions must not ride along inside a verified certificate.
+  const fields = new Set([
+    "receiptVersion", "sessionId", "expertId", "expertName", "railMode", "settlementAsset",
+    "fundingTxHash", "openingHoldPaymentHash", "openingHoldPreimage", "slicePaymentHashes",
+    "totalCkb", "totalUsd", "settledAt", "sha256PayloadHash",
+    "signatureAlgorithm", "issuerPublicKeyHex", "signatureHex",
+  ]);
+  if (Object.keys(candidate).some(k => !fields.has(k))) missing.push("unexpected fields");
+  if (candidate.signatureAlgorithm !== "Ed25519") missing.push("signatureAlgorithm");
+
   if (candidate.receiptVersion !== PORTABLE_RECEIPT_VERSION) missing.push("receiptVersion");
   if (typeof candidate.sessionId !== "string" || !candidate.sessionId.trim()) missing.push("sessionId");
   if (typeof candidate.expertId !== "string" || !candidate.expertId.trim()) missing.push("expertId");
@@ -195,7 +205,7 @@ function extractValidPayload(
   if (candidate.settlementAsset !== "CKB" && candidate.settlementAsset !== "RUSD") {
     missing.push("settlementAsset");
   }
-  if (typeof candidate.fundingTxHash !== "string" || !candidate.fundingTxHash.trim()) {
+  if (typeof candidate.fundingTxHash !== "string" || !/^0x[a-f0-9]{64}$/i.test(candidate.fundingTxHash)) {
     missing.push("fundingTxHash");
   }
   if (typeof candidate.openingHoldPaymentHash !== "string" || !candidate.openingHoldPaymentHash.trim()) {
@@ -206,7 +216,8 @@ function extractValidPayload(
   }
   if (
     !Array.isArray(candidate.slicePaymentHashes) ||
-    !candidate.slicePaymentHashes.every((item) => typeof item === "string")
+    !candidate.slicePaymentHashes.every((v) => typeof v === "string" && /^0x[a-f0-9]{64}$/i.test(v)) ||
+    new Set(candidate.slicePaymentHashes.map(v => v.toLowerCase())).size !== candidate.slicePaymentHashes.length
   ) {
     missing.push("slicePaymentHashes");
   }
@@ -216,7 +227,7 @@ function extractValidPayload(
   if (typeof candidate.totalUsd !== "number" || !Number.isFinite(candidate.totalUsd) || candidate.totalUsd < 0) {
     missing.push("totalUsd");
   }
-  if (typeof candidate.settledAt !== "string" || !candidate.settledAt.trim()) {
+  if (typeof candidate.settledAt !== "string" || !Number.isFinite(Date.parse(candidate.settledAt))) {
     missing.push("settledAt");
   }
 
@@ -344,7 +355,7 @@ export async function verifyPortableReceipt(
     } else if (!sigBytes) {
       ed25519Detail = "Invalid signatureHex (expected 64-byte Ed25519 signature).";
     } else if (
-      options.expectedIssuerPublicKeyHex &&
+      options.expectedIssuerPublicKeyHex !== undefined &&
       bytesToHex(pubKeyBytes) !==
         options.expectedIssuerPublicKeyHex.trim().replace(/^0x/i, "").toLowerCase()
     ) {
@@ -423,9 +434,9 @@ export async function verifyPortableReceipt(
     passed: railModeValid,
     detail:
       railMode === "live_fiber"
-        ? "Verified live_fiber mode: settled on real CKB Pudge Testnet fnn v0.10.1 channels."
+        ? "The signer declared a local testnet session. This check does not query the network."
         : railMode === "sandbox_verified_proof"
-          ? "Honest sandbox_verified_proof mode: interactive sandbox receipt backed by verified Pudge proof."
+          ? "The signer declared a simulated session. No funds moved."
           : `Unknown railMode: ${String(record.railMode ?? "<missing>")}.`,
   });
 

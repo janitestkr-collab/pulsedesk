@@ -54,9 +54,9 @@ export const RUSD_UDT_SPEC: FiberUdtAssetSpec = {
 };
 
 /**
- * Illustrative Pudge Testnet CKB -> USD display rate aligned with PRODUCT_CONTRACT.md:
+ * Illustrative Pudge Testnet CKB -> USD display rate:
  * 2 CKB = $0.50 per 30s slice, 10 CKB = $2.50 opening hold.
- * Production path uses native Fiber RUSD stablecoin UDT channels (zero price volatility).
+ * No conversion or exchange takes place.
  */
 export const DISPLAY_USD_PER_CKB = 0.25;
 
@@ -130,10 +130,12 @@ export function usdToCkb(usd: number, usdPerCkb = DISPLAY_USD_PER_CKB): number {
  * Converts a USD amount to exact RUSD base units (8 decimals: 1 RUSD = 10^8 base units).
  */
 export function usdToRusdUnits(usd: number): bigint {
-  if (!Number.isFinite(usd) || usd < 0) {
-    throw new RangeError(`Invalid RUSD USD amount: ${usd}`);
+  const units = Math.round(usd * RUSD_BASE_UNITS_PER_TOKEN_NUMBER);
+  // Reject rounding across the eighth decimal, including tiny positive amounts.
+  if (!Number.isSafeInteger(units) || units < 0 || units / RUSD_BASE_UNITS_PER_TOKEN_NUMBER !== usd) {
+    throw new RangeError("RUSD requires an exact, nonnegative amount with at most 8 decimals.");
   }
-  return BigInt(Math.round(usd * RUSD_BASE_UNITS_PER_TOKEN_NUMBER));
+  return BigInt(units);
 }
 
 /**
@@ -141,7 +143,11 @@ export function usdToRusdUnits(usd: number): bigint {
  */
 export function rusdUnitsToUsd(value: bigint | number | string): number {
   const units = parseShannons(value);
-  return round4(Number(units) / RUSD_BASE_UNITS_PER_TOKEN_NUMBER);
+  if (units < 0n || units > BigInt(Number.MAX_SAFE_INTEGER) ||
+      (typeof value === "number" && !Number.isSafeInteger(value))) {
+    throw new RangeError("Invalid RUSD base units.");
+  }
+  return Number(units) / RUSD_BASE_UNITS_PER_TOKEN_NUMBER;
 }
 
 export interface BuildUdtInvoiceInput {
@@ -176,7 +182,7 @@ export function buildUdtInvoiceParams(input: BuildUdtInvoiceInput): FiberNewInvo
       : ckbToShannons(usdToCkb(input.amountUsd, input.usdPerCkb ?? DISPLAY_USD_PER_CKB));
 
   const expirySec = input.expirySec ?? 3600;
-  if (!Number.isFinite(expirySec) || expirySec <= 0) {
+  if (!Number.isSafeInteger(expirySec) || expirySec <= 0) {
     throw new RangeError(`Invalid expirySec: ${expirySec}`);
   }
 
@@ -303,7 +309,7 @@ export function buildRusdProtocolSpec(
     activeDemoAsset: "CKB",
     activeDemoCurrency: "Fibt",
     honestDisclosure:
-      "Live CKB Pudge Testnet demo settles in native Fibt CKB on our funded 400 CKB channel (zero mainnet cost). Production dollar-pegged RUSD uses the exact same fnn v0.10.1 new_invoice and open_channel wire contract by attaching udt_type_script / funding_udt_type_script.",
+      "The recorded Pudge run used native CKB. These standalone v0.10.1 examples do not submit payments. Never reuse a sample hash. Hosted tenants need external funding and a fresh hash for each invoice.",
     rusdSpec: RUSD_UDT_SPEC,
     examples: {
       openChannelRusd100Usd: {

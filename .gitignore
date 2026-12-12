@@ -7,6 +7,16 @@ dist/
 .DS_Store
 docs/*.mp4
 
-research/
+**/research/
+**/wiki/
+**/escalations*.md
+.fiber-nodes/
+.env
+.env.*
+.dev.vars*
+*.pem
+*.key
+.hallmark/
+.impeccable/
 
 docs/pitch/

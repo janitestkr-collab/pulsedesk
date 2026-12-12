@@ -1,524 +1,164 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  CheckCircle2,
-  MessageSquare,
-  PauseCircle,
-  PlayCircle,
-  Send,
-  Square,
-  Wifi,
-  WifiOff,
-  Zap,
-} from "lucide-react";
-import type { DemoSpeed, SessionRecord } from "@pulsedesk/shared";
-import {
-  formatCkb,
-  formatDurationClock,
-  formatTimestamp,
-  formatUsd,
-  getQuickChatReplies,
-  getSimulatedExpertReply,
-  sanitizeConsumerCopy,
-} from "../lib/format";
+import { CircleStop, Pause, Play, SendHorizontal } from "lucide-react";
+import { limitReached, type DemoSpeed, type SessionRecord } from "@pulsedesk/shared";
+import { clock, usd } from "../lib/format";
+import { Avatar } from "./DiscoveryScreen";
 
-interface LiveRoomScreenProps {
+interface Props {
   session: SessionRecord;
-  busyAction: string | null;
-  onTickSlice: () => void;
-  onChangeSpeed: (speed: DemoSpeed) => void;
-  onToggleDisconnect: (disconnect: boolean) => void;
-  onSendChat: (sender: "learner" | "expert", text: string) => Promise<void>;
-  onSaveScratchpad: (content: string) => Promise<void>;
-  onEndSession: () => void;
+  busy: string | null;
+  blocked: boolean;
+  onTick: () => Promise<boolean>;
+  onPause: (pause: boolean) => Promise<boolean>;
+  onSpeed: (speed: DemoSpeed) => Promise<boolean>;
+  onEnd: () => void;
+  onChat: (sender: "learner" | "expert", text: string) => Promise<boolean>;
+  onSave: (value: string) => Promise<boolean>;
 }
 
-export function LiveRoomScreen({
-  session,
-  busyAction,
-  onTickSlice,
-  onChangeSpeed,
-  onToggleDisconnect,
-  onSendChat,
-  onSaveScratchpad,
-  onEndSession,
-}: LiveRoomScreenProps) {
-  const [scratchpadDraft, setScratchpadDraft] = useState<string>(() =>
-    sanitizeConsumerCopy(session.scratchpad),
-  );
-  const [syncLabel, setSyncLabel] = useState<string>("Synced");
-  const [chatInput, setChatInput] = useState<string>("");
-  const [sendingChat, setSendingChat] = useState<boolean>(false);
-  const chatLogRef = useRef<HTMLDivElement | null>(null);
+const replies: Record<string, string> = {
+  "sora-rust-fullstack": "Start with the shared cache. Try a fresh instance in each test and run the pair again.",
+  "dina-ielts-english": "Start with the outcome. Give me one number that shows what changed, then tell me what you did.",
+  "minho-sea-fundraising": "Name one buyer on slide one. What did they spend on the problem last month?",
+};
+
+export function LiveRoomScreen({ session, busy, blocked, onTick, onPause, onSpeed, onEnd, onChat, onSave }: Props) {
+  const { expert, slices, tickIntervalMs: period, rateUsdPerSlice: rate, presence } = session;
+  const fast = session.demoSpeed === "fast_5s";
+  const [pendingSpeed, setPendingSpeed] = useState<boolean>();
+  const paused = presence.meteringPaused || !presence.connectionHealthy;
+  const [interrupted, setInterrupted] = useState(false);
+  const capped = limitReached(session);
+  const exhausted = session.channel.localBalanceCkb < session.rateCkbPerSlice;
+  const stopped = capped || exhausted;
+  const suspended = paused || interrupted || blocked || stopped;
+  const [left, setLeft] = useState(period);
+  const [text, setText] = useState("");
+  const [notes, setNotes] = useState(session.scratchpad);
+  const [writing, setWriting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const chat = useRef<HTMLUListElement>(null);
+  const freshTick = useRef(onTick);
+  const inFlight = useRef(false);
+  const needsSave = notes !== session.scratchpad;
+  const dirty = writing || saving;
+  useEffect(() => { freshTick.current = onTick; });
+
+  // No background catch-up. The server additionally checks the expected interval index.
+  useEffect(() => {
+    if (suspended) return;
+    const due = performance.now() + period;
+    setLeft(period);
+    const timer = window.setInterval(async () => {
+      if (document.hidden || inFlight.current) return;
+      const remaining = Math.max(0, Math.ceil(due - performance.now()));
+      setLeft(remaining);
+      if (remaining > 0) return;
+      inFlight.current = true;
+      try {
+        if (!await freshTick.current()) setInterrupted(true);
+      } finally {
+        inFlight.current = false;
+      }
+    }, 200);
+    return () => window.clearInterval(timer);
+  }, [slices.length, suspended, period]);
 
   useEffect(() => {
-    const el = chatLogRef.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
-    }
+    const hide = () => { if (document.hidden) setInterrupted(true); };
+    document.addEventListener("visibilitychange", hide);
+    hide();
+    return () => document.removeEventListener("visibilitychange", hide);
+  }, []);
+  useEffect(() => {
+    if (chat.current) chat.current.scrollTop = chat.current.scrollHeight;
   }, [session.chat.length]);
 
-  // Smooth timer & slice countdown state
-  const sliceIntervalSec = session.demoSpeed === "fast_5s" ? 5 : 30;
-  const [elapsedSec, setElapsedSec] = useState<number>(0);
-  const [sliceProgressSec, setSliceProgressSec] = useState<number>(0);
-  const tickingRef = useRef<boolean>(false);
-  const onTickSliceRef = useRef(onTickSlice);
-  onTickSliceRef.current = onTickSlice;
-
-  // Sync scratchpad if session changes
-  const sessionIdRef = useRef(session.id);
-  useEffect(() => {
-    if (sessionIdRef.current !== session.id) {
-      sessionIdRef.current = session.id;
-      setScratchpadDraft(sanitizeConsumerCopy(session.scratchpad));
-    }
-  }, [session.id, session.scratchpad]);
-
-  // Debounced scratchpad save
-  const saveTimerRef = useRef<number | null>(null);
-  const handleScratchpadChange = (nextValue: string) => {
-    setScratchpadDraft(nextValue);
-    setSyncLabel("Saving...");
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-    }
-    saveTimerRef.current = window.setTimeout(() => {
-      void onSaveScratchpad(nextValue).then(() => setSyncLabel("Synced"));
-    }, 500);
-  };
-
-  const handleScratchpadBlur = () => {
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-      void onSaveScratchpad(scratchpadDraft).then(() => setSyncLabel("Synced"));
-    }
-  };
-
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-      }
-    };
-  }, []);
-
-  // Reset slice countdown when demoSpeed changes or a new slice settles
-  useEffect(() => {
-    setSliceProgressSec(0);
-    tickingRef.current = false;
-  }, [session.demoSpeed, session.slices.length]);
-
-  // Live 1-second session & auto-tick timer (freezes immediately when meteringPaused!)
-  const isPaused = session.presence.meteringPaused || !session.presence.connectionHealthy;
-  const canAffordNextSlice = session.channel.localBalanceCkb >= session.rateCkbPerSlice;
-
-  useEffect(() => {
-    if (session.state !== "ACTIVE" || isPaused) {
-      return;
-    }
-
-    const timer = window.setInterval(() => {
-      setElapsedSec((prev) => prev + 1);
-      setSliceProgressSec((prev) => {
-        const next = prev + 1;
-        if (next >= sliceIntervalSec) {
-          if (!tickingRef.current && canAffordNextSlice) {
-            tickingRef.current = true;
-            onTickSliceRef.current();
-          }
-          return 0;
-        }
-        return next;
-      });
-    }, 1000);
-
-    return () => window.clearInterval(timer);
-  }, [session.state, isPaused, sliceIntervalSec, canAffordNextSlice]);
-
-  // SVG progress ring math
-  const radius = 48;
-  const circumference = 2 * Math.PI * radius;
-  const progressFraction = Math.min(1, sliceProgressSec / sliceIntervalSec);
-  const strokeDashoffset = circumference * (1 - progressFraction);
-  const secondsUntilNext = Math.max(1, sliceIntervalSec - sliceProgressSec);
-
-  const displayedDurationSec = Math.max(
-    elapsedSec,
-    session.slices.length * session.expert.sliceSeconds,
-  );
-  const quickReplies = getQuickChatReplies(session.expertId);
-
-  const handleSubmitChat = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const trimmed = chatInput.trim();
-    if (!trimmed || sendingChat) return;
-    setSendingChat(true);
-    setChatInput("");
+  async function send(sender: "learner" | "expert") {
+    if (writing) return;
+    const line = sender === "learner" ? text.trim() : replies[expert.id];
+    if (!line) return;
+    setWriting(true);
     try {
-      await onSendChat("learner", trimmed);
-    } finally {
-      setSendingChat(false);
-    }
-  };
+      if (await onChat(sender, line) && sender === "learner") setText("");
+    } finally { setWriting(false); }
+  }
 
-  const handleQuickReply = async (text: string) => {
-    if (sendingChat) return;
-    setSendingChat(true);
-    try {
-      await onSendChat("learner", text);
-    } finally {
-      setSendingChat(false);
-    }
-  };
+  async function save() {
+    if (saving || !needsSave) return;
+    setSaving(true);
+    try { await onSave(notes); } finally { setSaving(false); }
+  }
 
-  const handleExpertDemoReply = async () => {
-    if (sendingChat) return;
-    setSendingChat(true);
-    try {
-      await onSendChat("expert", getSimulatedExpertReply(session.expertId));
-    } finally {
-      setSendingChat(false);
-    }
-  };
+  async function toggle() {
+    if (await onPause(!suspended)) setInterrupted(false);
+  }
 
-  const reversedSlices = [...session.slices].reverse();
-
-  return (
-    <div>
-      <div className="session-breadcrumb">
-        <span className="status-badge is-emerald">
-          <span className="status-dot" aria-hidden="true" />
-          Live Session Active · {session.expert.name}
-        </span>
-
-        <ol className="step-track" aria-label="Session progress">
-          <li className="step-pill is-done">1. Select Expert</li>
-          <li className="step-pill is-done">2. Deposit Confirmed</li>
-          <li className="step-pill is-current">3. Live Meter</li>
-          <li className="step-pill">4. Instant Receipt</li>
-        </ol>
-      </div>
-
-      <div className="room-grid">
-        {/* LEFT PANE (65%) — LIVE COLLABORATION STUDIO */}
-        <section className="studio-pane" aria-labelledby="studio-heading">
-          <div className="studio-header">
-            <div className="studio-expert-info">
-              <div className="expert-avatar" aria-hidden="true">
-                <span>{session.expert.avatarInitials}</span>
-                {session.presence.expertOnline && <span className="expert-online-dot" />}
-              </div>
-              <div>
-                <h1 className="card-title" id="studio-heading" tabIndex={-1}>
-                  {session.expert.name}
-                </h1>
-                <p className="card-subtitle">
-                  {session.expert.role} · {session.expert.location}
-                </p>
-              </div>
-            </div>
-
-            <div className="presence-row" aria-live="polite">
-              <span className={`presence-pill ${isPaused ? "is-paused" : ""}`}>
-                {isPaused ? (
-                  <WifiOff size={14} aria-hidden="true" />
-                ) : (
-                  <Wifi size={14} aria-hidden="true" />
-                )}
-                {session.presence.learnerOnline ? "Learner Online" : "Learner Reconnecting"}
-              </span>
-              <span
-                className={`presence-pill ${!session.presence.expertOnline ? "is-paused" : ""}`}
-              >
-                <span className="status-dot" aria-hidden="true" />
-                {session.presence.expertOnline ? "Expert Online" : "Expert Waiting"}
-              </span>
-            </div>
+  return <section data-screen="room">
+    <div className="identity room-title">
+      <Avatar expert={expert} />
+      <div><h1>Session with {expert.name}</h1><p>{expert.role}</p></div>
+    </div>
+    <div className="room-grid">
+      <aside className="meter" aria-label="Session cost">
+        <span>Total so far</span>
+        <strong className="money" aria-live="polite">{usd(session.totalPaidUsd)}</strong>
+        <p>{usd(session.openingHoldUsd)} opening fee + {slices.length} × {usd(rate)}</p>
+        <div className="meter-progress">
+          <div><strong>{capped ? "Limit reached" : exhausted ? "Low budget" : suspended ? "Paused" : "Next " + usd(rate)}</strong>
+            <span role="timer">{suspended ? "No new charges" : clock(Math.ceil(left / 1000))}</span>
           </div>
-
-          <div className="workspace-block">
-            <div className="workspace-block-header">
-              <label htmlFor="live-scratchpad" className="field-label">
-                Live Scratchpad
-              </label>
-              <span className="sync-meta">{syncLabel}</span>
-            </div>
-            <textarea
-              id="live-scratchpad"
-              className="scratchpad-textarea"
-              value={scratchpadDraft}
-              onChange={(e) => handleScratchpadChange(e.target.value)}
-              onBlur={handleScratchpadBlur}
-              spellCheck={false}
-              aria-describedby="scratchpad-hint"
-            />
-            <span id="scratchpad-hint" className="sr-only">
-              Changes sync automatically to your live session with the expert.
-            </span>
-          </div>
-
-          <div>
-            <div className="workspace-block-header">
-              <span className="field-label" id="chat-section-label">
-                <MessageSquare
-                  size={15}
-                  style={{ verticalAlign: "-2px", marginRight: 6 }}
-                  aria-hidden="true"
-                />
-                Session Chat
-              </span>
-              <button
-                type="button"
-                className="btn btn-secondary btn-compact"
-                onClick={handleExpertDemoReply}
-                disabled={sendingChat}
-              >
-                Simulate Expert Reply
-              </button>
-            </div>
-
-            <div
-              ref={chatLogRef}
-              className="chat-messages"
-              role="log"
-              aria-labelledby="chat-section-label"
-              aria-live="polite"
-            >
-              {session.chat.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`chat-item ${
-                    msg.sender === "system"
-                      ? "is-system"
-                      : msg.sender === "learner"
-                        ? "is-learner"
-                        : ""
-                  }`}
-                >
-                  <div className="chat-item-meta">
-                    <span className="chat-sender">{msg.senderName}</span>
-                    <span className="tabular">{formatTimestamp(msg.timestamp)}</span>
-                  </div>
-                  <p className="chat-text">{sanitizeConsumerCopy(msg.text)}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="quick-replies-row" aria-label="Quick message suggestions">
-              {quickReplies.slice(0, 2).map((reply) => (
-                <button
-                  key={reply}
-                  type="button"
-                  className="quick-chip-btn"
-                  disabled={sendingChat}
-                  onClick={() => handleQuickReply(reply)}
-                >
-                  {reply}
-                </button>
-              ))}
-            </div>
-
-            <form className="chat-form" onSubmit={handleSubmitChat}>
-              <label htmlFor="session-chat-input" className="sr-only">
-                Send a message to {session.expert.name}
-              </label>
-              <input
-                id="session-chat-input"
-                type="text"
-                className="chat-input"
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                placeholder={`Message ${session.expert.name}...`}
-                disabled={sendingChat}
-              />
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={sendingChat || !chatInput.trim()}
-              >
-                <Send size={15} aria-hidden="true" />
-                Send
-              </button>
-            </form>
-          </div>
-        </section>
-
-        {/* RIGHT PANE (35%) — LIVE PAY-PER-SLICE METER */}
-        <aside className="meter-pane" aria-labelledby="meter-heading">
-          {isPaused && (
-            <div className="disconnect-banner" role="alert">
-              <p className="disconnect-banner-title">
-                <PauseCircle size={17} aria-hidden="true" />
-                Connection Paused — Billing Frozen ($0 Charged)
-              </p>
-              <p className="disconnect-banner-sub">
-                Billing auto-halted — zero charge during drops.
-              </p>
-              <button
-                type="button"
-                className="btn btn-emerald btn-compact btn-full"
-                disabled={busyAction !== null}
-                onClick={() => onToggleDisconnect(false)}
-              >
-                <PlayCircle size={15} aria-hidden="true" />
-                Resume Connection &amp; Billing
-              </button>
-            </div>
-          )}
-
-          <div className="meter-hero">
-            <div className="ring-wrap" aria-label={`Live session timer ${formatDurationClock(displayedDurationSec)}`}>
-              <svg className="ring-svg" viewBox="0 0 112 112" aria-hidden="true">
-                <circle className="ring-track" cx="56" cy="56" r={radius} />
-                <circle
-                  className={`ring-progress ${isPaused ? "is-paused" : ""}`}
-                  cx="56"
-                  cy="56"
-                  r={radius}
-                  strokeDasharray={circumference}
-                  strokeDashoffset={strokeDashoffset}
-                />
-              </svg>
-              <div className="ring-center tabular">
-                <span className="ring-timer">{formatDurationClock(displayedDurationSec)}</span>
-                <span className="ring-sub">{isPaused ? "Frozen" : `Next ${secondsUntilNext}s`}</span>
-              </div>
-            </div>
-
-            <div className="meter-summary-col">
-              <h2 className="meter-rate-heading tabular" id="meter-heading">
-                Live Usage Meter
-              </h2>
-              <p className="meter-next-copy tabular" style={{ fontWeight: 600, color: isPaused ? "var(--amber-ink)" : "var(--emerald-ink)" }}>
-                {isPaused
-                  ? "Meter frozen until reconnected"
-                  : `${formatUsd(session.rateUsdPerSlice)} / 30s · Direct`}
-              </p>
-              <span className="meter-paid-pill tabular">
-                Total: <strong>{formatUsd(session.totalPaidUsd)}</strong> ·{" "}
-                {session.slices.length} {session.slices.length === 1 ? "slice" : "slices"}
-              </span>
-            </div>
-          </div>
-
-          <div className="meter-controls-block">
-            <div className="control-row-label">
-              <span>Billing Pace</span>
-              <span>{session.demoSpeed === "fast_5s" ? "Every 5s" : "Every 30s"}</span>
-            </div>
-            <div className="pace-toggle" role="group" aria-label="Billing pace">
-              <button
-                type="button"
-                className={`pace-btn ${session.demoSpeed === "real_30s" ? "is-active" : ""}`}
-                aria-pressed={session.demoSpeed === "real_30s"}
-                onClick={() => onChangeSpeed("real_30s")}
-                disabled={busyAction === "speed"}
-              >
-                Real 30s
-              </button>
-              <button
-                type="button"
-                className={`pace-btn ${session.demoSpeed === "fast_5s" ? "is-active" : ""}`}
-                aria-pressed={session.demoSpeed === "fast_5s"}
-                onClick={() => onChangeSpeed("fast_5s")}
-                disabled={busyAction === "speed"}
-              >
-                Fast 5s Demo
-              </button>
-            </div>
-
-            <div className="meter-dual-actions">
-              <button
-                type="button"
-                className="btn btn-secondary btn-compact"
-                disabled={isPaused || busyAction !== null || !canAffordNextSlice}
-                onClick={onTickSlice}
-              >
-                <Zap size={15} aria-hidden="true" />
-                {busyAction === "tick" ? "Settling..." : "Settle Slice Now"}
-              </button>
-
-              <button
-                type="button"
-                className={`btn btn-compact ${isPaused ? "btn-emerald" : "btn-amber-outline"}`}
-                disabled={busyAction !== null}
-                onClick={() => onToggleDisconnect(!isPaused)}
-              >
-                {isPaused ? (
-                  <>
-                    <Wifi size={15} aria-hidden="true" />
-                    Resume Link
-                  </>
-                ) : (
-                  <>
-                    <WifiOff size={15} aria-hidden="true" />
-                    Test Connection Drop
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
-          <div className="balances-strip tabular">
-            <div className="balance-cell">
-              <span className="balance-label">Remaining Budget</span>
-              <span className="balance-usd">{formatUsd(session.channel.localBalanceUsd)}</span>
-              <span className="balance-ckb">{formatCkb(session.channel.localBalanceCkb)}</span>
-            </div>
-            <div className="balance-cell">
-              <span className="balance-label">Expert Earnings</span>
-              <span className="balance-usd is-emerald">{formatUsd(session.totalPaidUsd)}</span>
-              <span className="balance-ckb">{formatCkb(session.totalPaidCkb)}</span>
-            </div>
-          </div>
-
-          <div className="slices-header">
-            <h3 className="slices-title">Settled Slices</h3>
-            <span className="sync-meta tabular">{session.slices.length + 1} settled</span>
-          </div>
-
-          <ul className="slices-feed tabular" aria-label="Settled billing slices">
-            {reversedSlices.map((slice, idx) => (
-              <li key={slice.index} className={`slice-row ${idx === 0 ? "is-latest" : ""}`}>
-                <span className="slice-left">
-                  <CheckCircle2 size={15} color="#047857" aria-hidden="true" />
-                  <span className="slice-label">
-                    Slice #{slice.index} · +{slice.sliceSeconds}s
-                  </span>
-                </span>
-                <span className="slice-right">
-                  <span className="slice-amount">{formatUsd(slice.amountUsd)}</span>
-                  <span className="slice-latency">Paid {Math.round(slice.latencyMs)}ms</span>
-                </span>
-              </li>
-            ))}
-
-            <li className="slice-row">
-              <span className="slice-left">
-                <CheckCircle2 size={15} color="#047857" aria-hidden="true" />
-                <span className="slice-label">Opening Deposit</span>
-              </span>
-              <span className="slice-right">
-                <span className="slice-amount">{formatUsd(session.openingHoldUsd)}</span>
-                <span className="slice-latency">
-                  Paid {Math.round(session.hold?.settleLatencyMs ?? 57)}ms
-                </span>
-              </span>
-            </li>
-          </ul>
-
-          <button
-            type="button"
-            className="btn btn-danger-outline btn-full"
-            disabled={busyAction !== null}
-            onClick={onEndSession}
-          >
-            <Square size={15} aria-hidden="true" />
-            {busyAction === "end" ? "Finalizing Instant Receipt..." : "End Session Now"}
+          <progress max={period} value={stopped ? period : period - left} aria-label="Time toward the next charge" />
+          <p>{clock(slices.length * 30)} billed{fast ? " at demo speed" : " so far"}
+            {session.maxSlices && " / " + usd(session.openingHoldUsd + session.maxSlices * rate) + " maximum"}</p>
+        </div>
+        <div className={stopped ? "meter-actions stopped" : "meter-actions"}>
+          {!stopped && <button className="pause" onClick={toggle} disabled={!!busy || blocked}>
+            {suspended ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}{suspended ? "Resume" : "Pause"}
+          </button>}
+          <button className="end" onClick={onEnd} disabled={!!busy || dirty}>
+            <CircleStop aria-hidden="true" />{busy === "end" ? "Ending…" : "End session"}
           </button>
-        </aside>
+        </div>
+        {!stopped && <details className="demo-tools">
+          <summary>Demo controls</summary>
+          <label><input type="checkbox" checked={pendingSpeed ?? fast} disabled={!!busy || blocked}
+            onChange={e => {
+              setPendingSpeed(e.target.checked);
+              void onSpeed(e.target.checked ? "fast_5s" : "real_30s").finally(() => setPendingSpeed(undefined));
+            }} />Run 30 seconds in 5</label>
+          <button className="skip" disabled={!!busy || suspended} onClick={() => void onTick()}>
+            Add 30 sec for {usd(rate)}
+          </button>
+          <p>Adding time or changing speed restarts the timer.</p>
+        </details>}
+      </aside>
+      <div className="desk">
+        <div className="chat sheet">
+          <div className="chat-label"><h2>Chat</h2><span>Sample replies</span></div>
+          <ul className="messages" ref={chat} role="log" aria-label="Session chat" tabIndex={0}>
+            {session.chat.filter(m => m.sender !== "system").map(m =>
+              <li key={m.id} className={m.sender}>
+                <strong>{m.sender === "expert" ? expert.name.split(" ")[0] : "You"}</strong>
+                <p>{m.text}</p>
+              </li>)}
+          </ul>
+          <form className="composer" onSubmit={e => { e.preventDefault(); void send("learner"); }}>
+            <input aria-label="Message" placeholder="Ask a question" maxLength={2000} value={text}
+              onChange={e => setText(e.target.value)} readOnly={writing} />
+            <button className="primary" disabled={writing || !text.trim()} aria-label="Send message">
+              <SendHorizontal aria-hidden="true" />
+            </button>
+          </form>
+          <button className="plain sample" disabled={writing} onClick={() => void send("expert")}>Show a sample reply</button>
+        </div>
+        <div className="sheet notes">
+          <label htmlFor="notes">Session notes</label>
+          <textarea id="notes" value={notes} maxLength={20000} rows={4} onChange={e => setNotes(e.target.value)} />
+          <div><span role="status">{saving ? "Saving…" : needsSave ? "Unsaved edits" : "For this session only"}</span>
+            <button className="secondary" disabled={!needsSave || saving} onClick={save}>Save notes</button></div>
+        </div>
       </div>
     </div>
-  );
+  </section>;
 }

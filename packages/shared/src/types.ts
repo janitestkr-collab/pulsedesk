@@ -185,6 +185,7 @@ export interface ExpertProfile {
   openingHoldUsd: number;
   holdWindowSeconds: number;
   samplePrompt: string;
+  firstQuestion: string;
 }
 
 export interface ExpertWithAffordability extends ExpertProfile {
@@ -368,6 +369,8 @@ export interface SessionRecord {
   learnerName: string;
   demoSpeed: DemoSpeed;
   tickIntervalMs: number;
+  /** Optional count agreed before the deposit. No extra debit once this is reached. */
+  maxSlices?: number;
   openingHoldCkb: number;
   openingHoldUsd: number;
   rateCkbPerSlice: number;

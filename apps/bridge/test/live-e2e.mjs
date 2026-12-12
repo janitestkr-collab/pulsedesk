@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
+import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifyPortableReceipt } from "@pulsedesk/shared";
@@ -17,8 +18,8 @@ const FNN_BIN = path.join(
   process.platform === "win32" ? "fnn.exe" : "fnn",
 );
 const LOG_DIR = path.join(REPO_ROOT, "logs");
-const PROOF_OUT = path.join(REPO_ROOT, "docs", "live-bridge-e2e-proof.json");
-const PASSWORD = process.env.FIBER_SECRET_KEY_PASSWORD ?? "spike-testnet-pass-2026";
+const PROOF_OUT = path.join(LOG_DIR, `live-bridge-e2e-${Date.now()}.json`);
+const PASSWORD = process.env.FIBER_SECRET_KEY_PASSWORD;
 const BRIDGE_PORT = Number(process.env.E2E_BRIDGE_PORT ?? 3001);
 const BRIDGE_URL = `http://127.0.0.1:${BRIDGE_PORT}`;
 
@@ -75,40 +76,21 @@ async function api(method, pathname, body) {
   return { status: res.status, headers: res.headers, json };
 }
 
-function forceCleanupAllFnn() {
-  if (process.platform === "win32") {
-    spawnSync(
-      "pwsh",
-      [
-        "-NoProfile",
-        "-Command",
-        "Get-Process -Name fnn -ErrorAction SilentlyContinue | Stop-Process -Force",
-      ],
-      { stdio: "ignore" },
-    );
-  }
-}
-
-function countRunningFnn() {
-  if (process.platform !== "win32") return 0;
-  const out = spawnSync(
-    "pwsh",
-    [
-      "-NoProfile",
-      "-Command",
-      "@(Get-Process -Name fnn -ErrorAction SilentlyContinue).Count",
-    ],
-    { encoding: "utf-8" },
-  );
-  return Number((out.stdout || "0").trim()) || 0;
+async function checkFree(port) {
+  const listener = createServer();
+  await new Promise((resolve, reject) => {
+    listener.once("error", () => reject(new Error("Stop your own testnet service first. Port " + port + " is busy.")));
+    listener.listen(port, "127.0.0.1", () => listener.close(resolve));
+  });
 }
 
 async function main() {
+  assert.ok(PASSWORD, "Set FIBER_SECRET_KEY_PASSWORD for your existing testnet nodes.");
   assert.ok(
     fs.existsSync(FNN_BIN),
     `Missing Fiber daemon binary at ${FNN_BIN}. Place fnn v0.10.1 in <FIBER_NODES_ROOT>/bin/ with nodeA/nodeB configs in <FIBER_NODES_ROOT>/nodes/, or set FIBER_NODES_ROOT=/path/to/fiber-nodes.`,
   );
-  forceCleanupAllFnn();
+  await Promise.all([8227, 8237, BRIDGE_PORT].map(checkFree));
 
   const childProcs = [];
   const logFds = [];
@@ -544,9 +526,11 @@ async function main() {
       }
       console.log(`[E2E] Terminated ${name} (pid=${proc.pid})`);
     }
-    await sleep(600);
-    forceCleanupAllFnn();
-    await sleep(400);
+    for (const { proc } of childProcs) {
+      if (proc.exitCode === null && proc.signalCode === null) {
+        await Promise.race([new Promise(resolve => proc.once("exit", resolve)), sleep(3000)]);
+      }
+    }
 
     for (const fd of logFds) {
       try {
@@ -556,12 +540,8 @@ async function main() {
       }
     }
 
-    const remaining = countRunningFnn();
-    console.log(`[E2E] Process hygiene check: ${remaining} fnn.exe running.`);
-    if (remaining !== 0) {
-      process.exitCode = 1;
-      throw new Error(`PROCESS HYGIENE FAILURE: ${remaining} fnn.exe still running!`);
-    }
+    const remaining = childProcs.filter(({ proc }) => proc.exitCode === null && proc.signalCode === null);
+    assert.equal(remaining.length, 0, "A test child process did not exit.");
   }
 }
 

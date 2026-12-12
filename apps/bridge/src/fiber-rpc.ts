@@ -39,6 +39,8 @@ export interface FiberPeer {
 
 export interface FiberChannel {
   channel_id: string;
+  funding_udt_type_script?: FiberScript | null;
+  enabled?: boolean;
   pubkey: string;
   channel_outpoint: string | null;
   local_balance: string;
@@ -139,6 +141,7 @@ export class FiberRpcClient {
           params,
         }),
         signal: AbortSignal.timeout(timeoutMs),
+        redirect: "error",
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -152,10 +155,15 @@ export class FiberRpcClient {
     }
 
     const payload = (await response.json()) as {
+      jsonrpc: string;
+      id: number;
       result?: T;
       error?: { code?: number; message?: string; data?: unknown } | null;
     };
 
+    if (payload?.jsonrpc !== "2.0" || payload.id !== id || (!payload.error && !("result" in payload))) {
+      throw new FiberRpcError(method, this.rpcUrl, "Invalid JSON-RPC response.");
+    }
     if (payload.error) {
       throw new FiberRpcError(
         method,

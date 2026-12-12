@@ -9,6 +9,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const workerEntry = path.resolve(__dirname, "../src/index.ts");
 
 let createSandboxWorkerApp;
+let worker;
 
 test.before(async () => {
   const result = await build({
@@ -24,6 +25,7 @@ test.before(async () => {
   const dataUrl = `data:text/javascript;base64,${Buffer.from(code, "utf-8").toString("base64")}`;
   const mod = await import(dataUrl);
   createSandboxWorkerApp = mod.createSandboxWorkerApp;
+  worker = mod.default;
 });
 
 async function call(app, method, pathname, body) {
@@ -114,6 +116,45 @@ test("Flow 1: Hold Lock -> Cancel Refund restores 100% balance with 0 shannons l
   assert.equal(cancelled.json.channel.localBalanceCkb, 390);
   assert.equal(cancelled.json.channel.offeredTlcBalanceCkb, 0);
   assert.equal(cancelled.json.channel.remoteBalanceCkb, 10);
+});
+
+test("Expired holds cannot be joined and can still be refunded once", async (t) => {
+  const app = createSandboxWorkerApp();
+  const start = await call(app, "POST", "/api/sessions", { expertId: "dina-ielts-english" });
+  const path = "/api/sessions/" + start.json.session.id;
+  const held = await call(app, "POST", path + "/lock-hold", {});
+  t.mock.method(Date, "now", () => Date.parse(held.json.session.holdExpiresAt));
+  const late = await call(app, "POST", path + "/join-start", {});
+  assert.equal(late.status, 409);
+  assert.equal(late.json.code, "HOLD_EXPIRED");
+  const refund = await call(app, "POST", path + "/cancel-hold", {});
+  assert.equal(refund.json.refundedUsd, 1.5);
+  assert.equal(refund.json.shannonsLost, 0);
+  assert.equal((await call(app, "POST", path + "/cancel-hold", {})).status, 409);
+});
+
+test("a chosen limit stops the next debit even after a reconnect or a repeat click", async () => {
+  const app = createSandboxWorkerApp();
+  const create = await call(app, "POST", "/api/sessions", { expertId: "dina-ielts-english" });
+  const base = "/api/sessions/" + create.json.session.id;
+  const post = (action, data = {}) => call(app, "POST", base + "/" + action, data);
+  for (const maxSlices of [0, -1, 121, 1.5, "2", null]) {
+    assert.equal((await post("lock-hold", { maxSlices })).status, 400);
+  }
+  const held = await post("lock-hold", { maxSlices: 2 });
+  assert.equal(held.json.session.maxSlices, 2);
+  await post("join-start");
+  await post("tick-slice", { expectedIndex: 1 });
+  const last = await post("tick-slice", { expectedIndex: 2 });
+  assert.equal(last.json.session.totalPaidUsd, 2.1);
+  assert.equal(last.json.session.presence.meteringPaused, true);
+  assert.equal((await post("heartbeat", { reconnect: true })).json.presence.meteringPaused, true);
+  assert.equal((await post("tick-slice", { expectedIndex: 3 })).json.code, "SESSION_LIMIT");
+  assert.equal((await post("tick-slice")).status, 409);
+  const done = await post("end");
+  assert.equal(done.json.receipt.totalPaidUsd, 2.1);
+  assert.equal(done.json.portableReceipt.slicePaymentHashes.length, 2);
+  assert.equal(done.json.channel.localBalanceUsd, 95.4);
 });
 
 test("Flow 2: Hold Lock -> Join Settle -> 3 Streaming Slices -> Disconnect Guard -> End Receipt", async () => {
@@ -293,6 +334,76 @@ test("CORS preflight and sandbox reset work cleanly", async () => {
   const reset = await call(app, "POST", "/api/sandbox/reset");
   assert.equal(reset.status, 200);
   assert.equal(reset.json.channel.localBalanceCkb, 390);
+});
+
+test("sandbox quotes are exact, read-only and never claim a hosted connection", async () => {
+  const app = createSandboxWorkerApp();
+  const query = "?expert=dina-ielts-english&slices=2";
+  const quote = await call(app, "GET", "/api/protocol/rusd-quote" + query);
+  assert.equal(quote.status, 200);
+  assert.equal(quote.json.total, "2.10");
+  assert.equal(quote.json.settled, false);
+  const check = await call(app, "GET", "/api/protocol/hosted-lsp" + query);
+  assert.equal(check.json.state, "sandbox");
+  assert.equal(check.json.checked, false);
+  assert.equal(check.json.settled, false);
+  assert.equal(check.json.targetVersion, "0.11.0-rc2");
+  for (const suffix of ["", "?expert=missing&slices=2", query + "&slices=1",
+    query + "e0", query + ".2", query.replace("2", "-1"), query + "00"]) {
+    assert.equal((await call(app, "GET", "/api/protocol/rusd-quote" + suffix)).status, 400);
+  }
+  assert.equal((await call(app, "GET", "/api/sessions")).json.sessions.length, 0);
+});
+
+test("overlapping holds and duplicate meter requests cannot charge twice", async () => {
+  const app = createSandboxWorkerApp();
+  const created = await call(app, "POST", "/api/sessions", { expertId: "dina-ielts-english" });
+  const path = "/api/sessions/" + created.json.session.id;
+  const lock = () => call(app, "POST", path + "/lock-hold");
+  const holds = await Promise.all([lock(), lock()]);
+  assert.deepEqual(holds.map(r => r.status).sort(), [200, 409]);
+  assert.equal((await call(app, "GET", "/api/status")).json.channel.offeredTlcBalanceCkb, 6);
+  await call(app, "POST", path + "/join-start");
+  const tick = () => call(app, "POST", path + "/tick-slice", { expectedIndex: 1 });
+  const results = await Promise.all([tick(), tick()]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+  assert.equal((await tick()).status, 409);
+  const ended = await call(app, "POST", path + "/end");
+  assert.equal(ended.json.receipt.totalPaidUsd, 1.8);
+  assert.equal(ended.json.portableReceipt.slicePaymentHashes.length, 1);
+});
+
+test("malformed paths, oversized payloads, invalid prices and bad issuer pins fail closed", async () => {
+  const app = createSandboxWorkerApp();
+  assert.equal((await call(app, "GET", "/api/sessions/%E0%A4%A")).status, 400);
+  const base = { expertId: "dina-ielts-english" };
+  for (const bad of [0, -1, 0.00000001, "0.1", null]) {
+    assert.equal((await call(app, "POST", "/api/sessions", { ...base, sliceCkb: bad })).status, 400);
+  }
+  assert.equal((await call(app, "POST", "/api/sessions", { ...base, extra: "a".repeat(270000) })).status, 413);
+  const verify = await call(app, "POST", "/api/receipts/verify", { receipt: {}, expectedIssuerPublicKeyHex: 1 });
+  assert.equal(verify.status, 400);
+});
+
+test("a second browser cannot list, inspect, mutate or reset another sandbox", async () => {
+  const fetchApp = async (path, method = "GET", cookie = "", body) => worker.fetch(
+    new Request("https://example.invalid/api/" + path, {
+      headers: { cookie, "content-type": "application/json" }, method,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }), {});
+  const created = await fetchApp("sessions", "POST", "", { expertId: "dina-ielts-english" });
+  const { session } = await created.json();
+  const setCookie = created.headers.get("set-cookie");
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /SameSite=Strict/i);
+  assert.match(setCookie, /Secure/i);
+  const cookie = setCookie.split(";")[0];
+  assert.equal((await fetchApp("sessions/" + session.id, "GET", cookie)).status, 200);
+  assert.equal((await (await fetchApp("sessions")).json()).sessions.length, 0);
+  assert.equal((await fetchApp("sessions/" + session.id)).status, 404);
+  assert.equal((await fetchApp("sessions/" + session.id + "/lock-hold", "POST")).status, 404);
+  await fetchApp("sandbox/reset", "POST");
+  assert.equal((await fetchApp("sessions/" + session.id, "GET", cookie)).status, 200);
 });
 
 test("State guards, insufficient balance, speed toggle, and ASSETS passthrough behave cleanly", async () => {

@@ -1,6 +1,6 @@
 param(
   [string]$SpikeRoot = $(if ($env:FIBER_NODES_ROOT) { $env:FIBER_NODES_ROOT } else { Join-Path (Resolve-Path (Join-Path $PSScriptRoot "..")) ".fiber-nodes" }),
-  [string]$Password = $(if ($env:FIBER_SECRET_KEY_PASSWORD) { $env:FIBER_SECRET_KEY_PASSWORD } else { "spike-testnet-pass-2026" }),
+  [string]$Password = $env:FIBER_SECRET_KEY_PASSWORD,
   [switch]$WithBridge
 )
 
@@ -40,11 +40,19 @@ function Wait-FiberNode {
   throw "[$Name] Timed out waiting for $Url"
 }
 
-$existing = Get-Process -Name "fnn" -ErrorAction SilentlyContinue
-if ($existing) {
-  Write-Host "[PulseDesk] Stopping existing fnn.exe processes before clean boot..." -ForegroundColor Yellow
-  $existing | Stop-Process -Force
-  Start-Sleep -Milliseconds 800
+if ([string]::IsNullOrWhiteSpace($Password)) {
+  throw "Set FIBER_SECRET_KEY_PASSWORD for your existing testnet nodes."
+}
+$ports = @(8227, 8237)
+if ($WithBridge) { $ports += 3001 }
+foreach ($port in $ports) {
+  if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) {
+    throw "Port $port is in use. Stop your own test instance first."
+  }
+}
+function Save-DeskProcess($Label, $Process) {
+  @{ Id = $Process.Id; Started = $Process.StartTime.ToUniversalTime().Ticks; Name = $Process.ProcessName } |
+    ConvertTo-Json | Set-Content -LiteralPath (Join-Path $LogDir "$Label.process.json")
 }
 
 $env:FIBER_SECRET_KEY_PASSWORD = $Password
@@ -59,12 +67,13 @@ foreach ($name in @("nodeA", "nodeB")) {
     throw "Missing config for $name at $cfgPath. Ensure <FIBER_NODES_ROOT>\nodes\$name\config.yml exists, or set `$env:FIBER_NODES_ROOT / pass -SpikeRoot <path>."
   }
   Write-Host "[PulseDesk] Starting $name ($cfgPath)..." -ForegroundColor Cyan
-  Start-Process -FilePath $FnnBin `
-    -ArgumentList @("-c", $cfgPath, "-d", $nodeDir) `
+  $child = Start-Process -FilePath $FnnBin `
+    -ArgumentList @("-c", ('"' + $cfgPath + '"'), "-d", ('"' + $nodeDir + '"')) `
     -WorkingDirectory $nodeDir `
     -RedirectStandardOutput $outLog `
     -RedirectStandardError $errLog `
-    -WindowStyle Hidden | Out-Null
+    -WindowStyle Hidden -PassThru
+  Save-DeskProcess $name $child
 }
 
 $infoA = Wait-FiberNode -Name "nodeA" -Url "http://127.0.0.1:8227"
@@ -82,13 +91,13 @@ if (-not $connected) {
 }
 
 $channels = (Invoke-FiberRpc -Url "http://127.0.0.1:8227" -Method "list_channels" -Params @(@{ pubkey = $infoB.pubkey })).channels
-if ($channels.Count -gt 0) {
-  $ch = $channels[0]
+$ch = $channels | Where-Object { $_.state.state_name -eq 'ChannelReady' -and -not $_.funding_udt_type_script } | Select-Object -First 1
+if ($ch) {
   $localCkb = [Convert]::ToInt64($ch.local_balance, 16) / 1e8
   $remoteCkb = [Convert]::ToInt64($ch.remote_balance, 16) / 1e8
   Write-Host "[PulseDesk] Channel $($ch.state.state_name): id=$($ch.channel_id) | nodeA=$($localCkb.ToString('F2')) CKB | nodeB=$($remoteCkb.ToString('F2')) CKB" -ForegroundColor Green
 } else {
-  Write-Warning "[PulseDesk] No channels found between nodeA and nodeB."
+  Write-Warning "[PulseDesk] No ready CKB channel between nodeA and nodeB."
 }
 
 if ($WithBridge) {
@@ -99,12 +108,13 @@ if ($WithBridge) {
     try { npm run build } finally { Pop-Location }
   }
   Write-Host "[PulseDesk] Starting Local Fiber Bridge on http://127.0.0.1:3001..." -ForegroundColor Cyan
-  Start-Process -FilePath "node" `
-    -ArgumentList @($bridgeEntry) `
+  $bridgeChild = Start-Process -FilePath "node" `
+    -ArgumentList @('"' + $bridgeEntry + '"') `
     -WorkingDirectory $RepoRoot `
     -RedirectStandardOutput (Join-Path $LogDir "bridge.stdout.log") `
     -RedirectStandardError (Join-Path $LogDir "bridge.stderr.log") `
-    -WindowStyle Hidden | Out-Null
+    -WindowStyle Hidden -PassThru
+  Save-DeskProcess "bridge" $bridgeChild
   Start-Sleep -Seconds 1
   $health = Invoke-RestMethod -Uri "http://127.0.0.1:3001/api/health" -TimeoutSec 5
   Write-Host "[PulseDesk] Bridge live: $($health | ConvertTo-Json -Compress)" -ForegroundColor Green

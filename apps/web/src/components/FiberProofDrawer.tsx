@@ -1,578 +1,186 @@
 import { useEffect, useRef, useState } from "react";
-import { Activity, Check, Coins, Copy, ExternalLink, X } from "lucide-react";
-import type {
-  ChannelSnapshot,
-  FiberRpcAuditEvent,
-  RusdProtocolSpecResponse,
-  StatusResponse,
-} from "@pulsedesk/shared";
-import { pulseApi, type RailPreference } from "../lib/api";
+import { ExternalLink, X } from "lucide-react";
 import {
-  formatCkb,
-  formatShannonsWithCommas,
-  formatTimestamp,
-  truncateMiddle,
-} from "../lib/format";
+  HOSTED_TARGET, MAX_QUOTE_SLICES, PUDGE_RUN, quoteRusd, VERIFIED_PUDGE_PROOF,
+  type ChannelSnapshot, type ExpertProfile, type FiberRpcAuditEvent,
+  type RusdProtocolSpecResponse, type SessionRecord,
+} from "@pulsedesk/shared";
+import { LOCAL_BRIDGE_BASE_URL, pulseApi, type RailPreference } from "../lib/api";
+import facts from "../lib/build-facts.json";
 
-interface FiberProofDrawerProps {
-  open: boolean;
+interface Props {
   rail: RailPreference;
-  status: StatusResponse | null;
-  channel: ChannelSnapshot | null;
-  auditEvents: FiberRpcAuditEvent[];
-  onOpen: () => void;
+  experts: ExpertProfile[];
+  channel: ChannelSnapshot;
+  selectedId: string | null;
+  session: SessionRecord | null;
+  disabled: boolean;
+  message: string;
+  onSwitch: (next: RailPreference) => void;
+  onReset: () => void;
   onClose: () => void;
 }
 
-type RusdSnippetKey = "slice" | "hold" | "channel";
+const states: Record<string, string> = {
+  sandbox: "Sandbox only. No hosted request was sent.",
+  not_configured: "No hosted service is configured. The native bridge still works.",
+  invalid_config: "Check the endpoint, tenant token and peer key on the bridge.",
+  unavailable: "The hosted service did not return a usable channel list.",
+  no_matching_channel: "No enabled, private, two-way V2 RUSD channel matched this peer.",
+  insufficient_capacity: "No matching channel can cover this quote on its own.",
+  capacity_available: "One channel reports enough inbound balance. Routing and settlement remain untested.",
+};
 
-export function FiberProofDrawer({
-  open,
-  rail,
-  status,
-  channel,
-  auditEvents,
-  onOpen,
-  onClose,
-}: FiberProofDrawerProps) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const bodyRef = useRef<HTMLDivElement | null>(null);
-  const copyTimerRef = useRef<number | null>(null);
-  const loadedRusdRailRef = useRef<RailPreference | null>(null);
-
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [copyStatusText, setCopyStatusText] = useState("");
-  const [rusdSpec, setRusdSpec] = useState<RusdProtocolSpecResponse | null>(null);
-  const [rusdLoading, setRusdLoading] = useState(false);
-  const [rusdError, setRusdError] = useState<string | null>(null);
-  const [rusdReloadNonce, setRusdReloadNonce] = useState(0);
-  const [activeRusdSnippet, setActiveRusdSnippet] = useState<RusdSnippetKey>("slice");
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (open && !dialog.open) {
-      dialog.showModal();
-      if (bodyRef.current) {
-        bodyRef.current.scrollTop = 0;
+function Quote({ rail, experts, selectedId }: Pick<Props, "rail" | "experts" | "selectedId">) {
+  const [id, setId] = useState(experts.find(e => e.id === selectedId)?.id || experts[0].id);
+  const [count, setCount] = useState("2");
+  const [result, setResult] = useState("");
+  const [busy, setBusy] = useState(false);
+  const quote = /^(0|[1-9]\d{0,2})$/.test(count) && Number(count) <= MAX_QUOTE_SLICES
+    ? quoteRusd(id, Number(count)) : null;
+  async function inspect() {
+    if (!quote) return;
+    setResult("");
+    setBusy(true);
+    try {
+      const remote = await pulseApi.quote(rail, id, quote.slices);
+      if (remote.settled !== false || remote.asset !== quote.asset || remote.totalUnits !== quote.totalUnits) {
+        throw new Error("Quote mismatch");
       }
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
+      const status = await pulseApi.inspect(rail, id, quote.slices);
+      if (status.requiredUnits !== quote.totalUnits || status.targetVersion !== HOSTED_TARGET ||
+          (status.state === "capacity_available" && !status.checked)) throw new Error("Status mismatch");
+      setResult(states[status.state] || states.unavailable);
+    } catch { setResult("Couldn’t confirm this quote. Check the service and try again."); }
+    finally { setBusy(false); }
+  }
+  return <section>
+    <h3>Hosted LSP / v{HOSTED_TARGET} target</h3>
+    <p>RUSD testnet quote at an assumed $1 peg. This check can read capacity only. It never opens a channel or pays an invoice.</p>
+    <div className="quote">
+      <label>Expert<select value={id} disabled={busy} onChange={e => { setResult(""); setId(e.target.value); }}>
+        {experts.map(e => <option value={e.id} key={e.id}>{e.name}</option>)}
+      </select></label>
+      <label>30-sec intervals<input inputMode="numeric" value={count} disabled={busy} aria-invalid={!quote}
+        onChange={e => { setResult(""); setCount(e.target.value); }} /></label>
+    </div>
+    <div aria-live="polite">
+      {quote ? <p className="quote-value"><b>{quote.total} RUSD</b> including the opening fee
+        <code>{quote.totalUnits} units / {quote.totalHex}</code></p> :
+        <p className="warning">Enter a whole number from 0 to {MAX_QUOTE_SLICES}.</p>}
+    </div>
+    <button className="secondary" disabled={busy || !quote} onClick={inspect}>
+      {busy ? "Checking…" : rail === "sandbox" ? "Check sandbox quote" : "Read hosted capacity"}
+    </button>
+    <p role="status">{result}</p>
+  </section>;
+}
 
+function Evidence() {
+  const run = PUDGE_RUN;
+  return <section>
+    <h3>Pudge recording / 9 Dec 2026</h3>
+    <p>Two local v{VERIFIED_PUDGE_PROOF.fnnVersion} nodes. Separate {run.openingCkb} CKB holds tested cancellation and joining.</p>
+    <dl className="breakdown">
+      <div><dt>Lock, then cancel</dt><dd>{run.refundLockMs} ms / {run.refundMs} ms</dd></div>
+      <div><dt>Lock, then settle</dt><dd>{run.joinLockMs} ms / {run.settleMs.toFixed(1)} ms</dd></div>
+      <div><dt>Two 1 CKB intervals</dt><dd>{run.slicesMs[0]} ms / {run.slicesMs[1]} ms</dd></div>
+      <div><dt>Mean across all 3 payments</dt><dd>{run.meanMs} ms</dd></div>
+    </dl>
+    <p>Cancellation lost 0 shannons. The second run moved {run.totalCkb} CKB. The on-chain transaction funds the channel.</p>
+    <a href={VERIFIED_PUDGE_PROOF.channel.pudgeExplorerUrl} target="_blank" rel="noreferrer">
+      View funding transaction <ExternalLink aria-hidden="true" />
+    </a>
+    <code>{run.fundingTxHash}</code>
+  </section>;
+}
+
+export function FiberProofDrawer({ rail, experts, channel, selectedId, session, disabled, message,
+  onSwitch, onReset, onClose }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [events, setEvents] = useState<FiberRpcAuditEvent[]>([]);
+  const [spec, setSpec] = useState<RusdProtocolSpecResponse>();
+  const [failed, setFailed] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const sandbox = rail === "sandbox";
   useEffect(() => {
-    if (!open) return;
-    if (loadedRusdRailRef.current === rail && rusdSpec !== null && rusdReloadNonce === 0) {
-      return;
-    }
-
-    let cancelled = false;
-    setRusdLoading(true);
-    setRusdError(null);
-
-    const loadSpec = async () => {
-      try {
-        const res = await pulseApi.getRusdProtocolSpec(rail);
-        if (!cancelled) {
-          setRusdSpec(res);
-          loadedRusdRailRef.current = rail;
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setRusdError(
-            err instanceof Error ? err.message : "Unable to load RUSD UDT protocol spec.",
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setRusdLoading(false);
-        }
-      }
-    };
-
-    void loadSpec();
+    const el = dialog.current!;
+    const before = document.activeElement;
+    el.showModal();
     return () => {
-      cancelled = true;
-    };
-  }, [open, rail, rusdReloadNonce]);
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      el.close();
+      if (before instanceof HTMLElement) before.focus({ preventScroll: true });
     };
   }, []);
 
-  const handleCopy = async (key: string, value: string, label = "Value") => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedKey(key);
-      setCopyStatusText(`${label} copied`);
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => {
-        setCopiedKey((prev) => (prev === key ? null : prev));
-      }, 1600);
-    } catch {
-      setCopyStatusText(`Copy failed for ${label}`);
-    }
-  };
+  useEffect(() => {
+    let alive = true;
+    void pulseApi.getAuditLog(rail).then(data => {
+      if (alive) setEvents(prev => [...new Map([...data.events, ...prev].map(e => [e.id, e])).values()].slice(-80));
+    }).catch(() => { if (alive) setFailed(true); });
+    void pulseApi.getRusdProtocolSpec(rail).then(data => { if (alive) setSpec(data); })
+      .catch(() => { if (alive) setFailed(true); });
+    const source = sandbox ? null : new EventSource(LOCAL_BRIDGE_BASE_URL + "/api/events");
+    source?.addEventListener("audit", e => {
+      try {
+        const event = JSON.parse(e.data) as FiberRpcAuditEvent;
+        if (alive && event.id) setEvents(prev => [...prev.filter(x => x.id !== event.id).slice(-79), event]);
+      } catch { if (alive) setFailed(true); }
+    });
+    return () => { alive = false; source?.close(); };
+  }, [rail, sandbox]);
 
-  const isLive = status?.mode === "live_fiber";
-  const activeChannel = channel ?? status?.channel ?? null;
-  const reversedEvents = [...auditEvents].reverse();
-
-  const totalCap = activeChannel
-    ? Math.max(
-        1,
-        activeChannel.localBalanceCkb +
-          activeChannel.offeredTlcBalanceCkb +
-          activeChannel.remoteBalanceCkb,
-      )
-    : 1;
-  const localPct = activeChannel ? Math.max(2, (activeChannel.localBalanceCkb / totalCap) * 100) : 0;
-  const offeredPct =
-    activeChannel && activeChannel.offeredTlcBalanceCkb > 0
-      ? Math.max(4, (activeChannel.offeredTlcBalanceCkb / totalCap) * 100)
-      : 0;
-  const remotePct =
-    activeChannel && activeChannel.remoteBalanceCkb > 0
-      ? Math.max(2, (activeChannel.remoteBalanceCkb / totalCap) * 100)
-      : 0;
-
-  const rusdInfo = rusdSpec?.rusdSpec ?? null;
-  const autoAcceptRusd = rusdInfo
-    ? Math.round(rusdInfo.auto_accept_amount / 10 ** rusdInfo.decimals)
-    : 10;
-  const selectedRusdPayload = rusdSpec
-    ? activeRusdSnippet === "hold"
-      ? rusdSpec.examples.holdInvoiceRusd250Usd
-      : activeRusdSnippet === "channel"
-        ? rusdSpec.examples.openChannelRusd100Usd
-        : rusdSpec.examples.streamingSliceRusd050Usd
-    : null;
-  const selectedRusdJson = selectedRusdPayload ? JSON.stringify(selectedRusdPayload, null, 2) : "";
-
-  return (
-    <>
-      <button
-        type="button"
-        className="inspector-fab"
-        onClick={onOpen}
-        aria-expanded={open}
-        aria-controls="fiber-proof-drawer"
-        aria-label={
-          isLive
-            ? `Open Fiber Live Inspector (Live Rail, ${auditEvents.length} events)`
-            : `Open Fiber Live Inspector (Pudge Testnet Proof, ${auditEvents.length} events)`
-        }
-      >
-        <span className="inspector-fab-dot" aria-hidden="true" />
-        <Activity size={14} aria-hidden="true" />
-        <span className="inspector-fab-label-desktop">
-          {isLive ? "Fiber Live" : "Fiber Inspector"}
-        </span>
-        <span className="inspector-fab-label-mobile">
-          {isLive ? "Live Proof" : "Fiber Proof"}
-        </span>
-        <span className="inspector-fab-count tabular">{auditEvents.length}</span>
-      </button>
-
-      <dialog
-        ref={dialogRef}
-        id="fiber-proof-drawer"
-        role="dialog"
-        aria-modal="true"
-        className="inspector-dialog"
-        aria-labelledby="inspector-drawer-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          onClose();
-        }}
-        onClick={(event) => {
-          if (event.target === dialogRef.current) {
-            onClose();
-          }
-        }}
-      >
-        {open && (
-          <>
-            <header className="inspector-header">
-              <div>
-                <h2 className="inspector-title" id="inspector-drawer-title">
-                  Fiber Live Proof Inspector
-                </h2>
-                <span className={`status-badge ${isLive ? "is-emerald" : "is-amber"}`}>
-                  {isLive
-                    ? `Live fnn v${status?.nodeA.version ?? "0.10.1"}`
-                    : "Interactive Sandbox · Verified Pudge Proof"}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="inspector-close-btn"
-                onClick={onClose}
-                aria-label="Close Fiber Live Proof Inspector"
-                autoFocus
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </header>
-
-            <div ref={bodyRef} className="inspector-body">
-              {/* SECTION 1 — ACTIVE RAIL & NODE IDENTITIES */}
-              {status && (
-                <section className="inspector-section" aria-labelledby="inspector-nodes-heading">
-                  <h3 className="inspector-section-title" id="inspector-nodes-heading">
-                    <span>Nodes &amp; On-Chain Pudge Channel</span>
-                    <span className="sync-meta">
-                      fnn v{status.nodeA.version} · {status.currency}
-                    </span>
-                  </h3>
-
-                  <div className="kv-grid">
-                    <div className="kv-row">
-                      <span className="kv-label">
-                        nodeA (Learner · {status.nodeA.rpcUrl})
-                      </span>
-                      <div className="kv-mono-row">
-                        <span className="kv-mono">{status.nodeA.pubkey}</span>
-                        <button
-                          type="button"
-                          className="copy-icon-btn"
-                          onClick={() => handleCopy("nodeA", status.nodeA.pubkey, "nodeA pubkey")}
-                        >
-                          {copiedKey === "nodeA" ? <Check size={13} /> : <Copy size={13} />}
-                          {copiedKey === "nodeA" ? "Copied" : "Copy"}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="kv-row">
-                      <span className="kv-label">
-                        nodeB (Expert · {status.nodeB.rpcUrl})
-                      </span>
-                      <div className="kv-mono-row">
-                        <span className="kv-mono">{status.nodeB.pubkey}</span>
-                        <button
-                          type="button"
-                          className="copy-icon-btn"
-                          onClick={() => handleCopy("nodeB", status.nodeB.pubkey, "nodeB pubkey")}
-                        >
-                          {copiedKey === "nodeB" ? <Check size={13} /> : <Copy size={13} />}
-                          {copiedKey === "nodeB" ? "Copied" : "Copy"}
-                        </button>
-                      </div>
-                    </div>
-
-                    {activeChannel && (
-                      <>
-                        <div className="kv-row">
-                          <span className="kv-label">channel_outpoint</span>
-                          <div className="kv-mono-row">
-                            <span className="kv-mono">{activeChannel.channelOutpoint}</span>
-                            <button
-                              type="button"
-                              className="copy-icon-btn"
-                              onClick={() =>
-                                handleCopy(
-                                  "outpoint",
-                                  activeChannel.channelOutpoint,
-                                  "channel outpoint",
-                                )
-                              }
-                            >
-                              {copiedKey === "outpoint" ? <Check size={13} /> : <Copy size={13} />}
-                              {copiedKey === "outpoint" ? "Copied" : "Copy"}
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="kv-row">
-                          <span className="kv-label">Pudge Testnet Funding TX</span>
-                          <a
-                            href={activeChannel.pudgeExplorerUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="explorer-inline-link"
-                          >
-                            {truncateMiddle(activeChannel.fundingTxHash, 18, 12)} · View on Pudge
-                            Explorer
-                            <ExternalLink size={13} aria-hidden="true" />
-                          </a>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </section>
-              )}
-
-              {/* SECTION 2 — LIVE CHANNEL BALANCE BAR */}
-              {activeChannel && (
-                <section className="inspector-section" aria-labelledby="inspector-balances-heading">
-                  <h3 className="inspector-section-title" id="inspector-balances-heading">
-                    <span>Channel Balances (CKB &amp; Shannons)</span>
-                    <span className="sync-meta">{activeChannel.state}</span>
-                  </h3>
-
-                  <div className="stacked-bar" role="img" aria-label="Channel balance distribution">
-                    <div className="stacked-seg-available" style={{ width: `${localPct}%` }} />
-                    {offeredPct > 0 && (
-                      <div className="stacked-seg-held" style={{ width: `${offeredPct}%` }} />
-                    )}
-                    {remotePct > 0 && (
-                      <div className="stacked-seg-earned" style={{ width: `${remotePct}%` }} />
-                    )}
-                  </div>
-
-                  <dl className="terms-list tabular" style={{ marginBottom: 0 }}>
-                    <div className="term-row">
-                      <dt className="term-label">local_balance (nodeA)</dt>
-                      <dd className="term-value">
-                        {formatCkb(activeChannel.localBalanceCkb)} ·{" "}
-                        {formatShannonsWithCommas(activeChannel.localBalanceShannons)} shannons
-                      </dd>
-                    </div>
-                    <div className="term-row">
-                      <dt className="term-label">offered_tlc_balance (Hold HTLC)</dt>
-                      <dd className="term-value">
-                        {formatCkb(activeChannel.offeredTlcBalanceCkb)} ·{" "}
-                        {formatShannonsWithCommas(activeChannel.offeredTlcBalanceShannons)} shannons
-                      </dd>
-                    </div>
-                    <div className="term-row">
-                      <dt className="term-label">remote_balance (nodeB)</dt>
-                      <dd className="term-value is-emerald">
-                        {formatCkb(activeChannel.remoteBalanceCkb)} ·{" "}
-                        {formatShannonsWithCommas(activeChannel.remoteBalanceShannons)} shannons
-                      </dd>
-                    </div>
-                  </dl>
-
-                  {status?.verifiedProof && (
-                    <p className="helper-note" style={{ marginTop: 12 }}>
-                      Measured Pudge Testnet capture ({status.verifiedProof.fnnVersion}): Hold{" "}
-                      <code>settle_invoice</code>{" "}
-                      <strong>{status.verifiedProof.holdSettleProof.settleLatencyMs}ms</strong> ·
-                      Hold <code>cancel_invoice</code>{" "}
-                      <strong>{status.verifiedProof.holdCancelProof.cancelLatencyMs}ms</strong> (0
-                      shannons lost).
-                    </p>
-                  )}
-                </section>
-              )}
-
-              {/* SECTION 3 — NATIVE RUSD STABLECOIN READINESS */}
-              <section
-                className="inspector-section rusd-panel"
-                aria-labelledby="inspector-rusd-heading"
-              >
-                <div className="rusd-panel-head">
-                  <h3 className="inspector-section-title" id="inspector-rusd-heading" style={{ margin: 0 }}>
-                    <span className="rusd-title-inline">
-                      <Coins size={15} aria-hidden="true" />
-                      Native RUSD Stablecoin Readiness
-                    </span>
-                  </h3>
-                  <span className="status-badge is-emerald">
-                    RUSD UDT Whitelisted on fnn v{rusdInfo?.fnnVersion ?? "0.10.1"}
-                  </span>
-                </div>
-
-                {rusdLoading && !rusdSpec ? (
-                  <p className="helper-note">Loading RUSD UDT specification...</p>
-                ) : rusdError && !rusdSpec ? (
-                  <div className="rusd-error-row">
-                    <p className="helper-note">{rusdError}</p>
-                    <button
-                      type="button"
-                      className="copy-icon-btn"
-                      onClick={() => setRusdReloadNonce((n) => n + 1)}
-                    >
-                      Retry
-                    </button>
-                  </div>
-                ) : rusdSpec && rusdInfo ? (
-                  <>
-                    <div className="rusd-meta-grid tabular">
-                      <div className="rusd-meta-cell">
-                        <span className="kv-label">code_hash</span>
-                        <div className="rusd-hash-inline">
-                          <code className="rusd-code-pill" title={rusdInfo.code_hash}>
-                            {truncateMiddle(rusdInfo.code_hash, 6, 4)}
-                          </code>
-                          <button
-                            type="button"
-                            className="copy-icon-btn"
-                            onClick={() =>
-                              handleCopy("rusdCodeHash", rusdInfo.code_hash, "RUSD code_hash")
-                            }
-                          >
-                            {copiedKey === "rusdCodeHash" ? <Check size={12} /> : <Copy size={12} />}
-                            {copiedKey === "rusdCodeHash" ? "Copied" : "Copy"}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="rusd-meta-cell">
-                        <span className="kv-label">Precision</span>
-                        <span className="rusd-meta-value">{rusdInfo.decimals} decimals</span>
-                      </div>
-
-                      <div className="rusd-meta-cell">
-                        <span className="kv-label">auto_accept</span>
-                        <span className="rusd-meta-value">{autoAcceptRusd} RUSD</span>
-                      </div>
-                    </div>
-
-                    <p className="rusd-honest-note">
-                      Testnet demo settles in <code>Fibt</code> CKB; <strong>RUSD</strong> uses the
-                      identical <code>new_invoice</code> / <code>open_channel</code> wire contract
-                      by attaching <code>udt_type_script</code> ({rusdInfo.hash_type}).
-                    </p>
-
-                    <details className="audit-details rusd-snippet-details">
-                      <summary>Copyable RUSD JSON-RPC invoice &amp; channel snippets</summary>
-
-                      <div className="rusd-snippet-controls">
-                        <div className="rusd-tab-row" role="group" aria-label="RUSD JSON-RPC examples">
-                          <button
-                            type="button"
-                            className={`rusd-tab-btn ${activeRusdSnippet === "slice" ? "is-active" : ""}`}
-                            aria-pressed={activeRusdSnippet === "slice"}
-                            onClick={() => setActiveRusdSnippet("slice")}
-                          >
-                            new_invoice ($0.50)
-                          </button>
-                          <button
-                            type="button"
-                            className={`rusd-tab-btn ${activeRusdSnippet === "hold" ? "is-active" : ""}`}
-                            aria-pressed={activeRusdSnippet === "hold"}
-                            onClick={() => setActiveRusdSnippet("hold")}
-                          >
-                            Hold ($2.50)
-                          </button>
-                          <button
-                            type="button"
-                            className={`rusd-tab-btn ${activeRusdSnippet === "channel" ? "is-active" : ""}`}
-                            aria-pressed={activeRusdSnippet === "channel"}
-                            onClick={() => setActiveRusdSnippet("channel")}
-                          >
-                            open_channel
-                          </button>
-                        </div>
-
-                        <button
-                          type="button"
-                          className="copy-icon-btn"
-                          onClick={() =>
-                            handleCopy(
-                              `rusdSnippet_${activeRusdSnippet}`,
-                              selectedRusdJson,
-                              "RUSD JSON-RPC snippet",
-                            )
-                          }
-                        >
-                          {copiedKey === `rusdSnippet_${activeRusdSnippet}` ? (
-                            <Check size={13} />
-                          ) : (
-                            <Copy size={13} />
-                          )}
-                          {copiedKey === `rusdSnippet_${activeRusdSnippet}`
-                            ? "Copied JSON"
-                            : "Copy JSON"}
-                        </button>
-                      </div>
-
-                      <pre className="audit-pre">{selectedRusdJson}</pre>
-                    </details>
-                  </>
-                ) : null}
-              </section>
-
-              {/* SECTION 4 — LIVE JSON-RPC AUDIT STREAM */}
-              <section className="inspector-section" aria-labelledby="inspector-audit-heading">
-                <h3 className="inspector-section-title" id="inspector-audit-heading">
-                  <span>Live JSON-RPC Audit Stream</span>
-                  <span className="sync-meta tabular">{reversedEvents.length} events</span>
-                </h3>
-
-                {reversedEvents.length === 0 ? (
-                  <p className="helper-note">
-                    No JSON-RPC events captured yet. Lock a protected deposit to see live calls.
-                  </p>
-                ) : (
-                  <div className="audit-list">
-                    {reversedEvents.map((evt) => {
-                      const jsonPayload = JSON.stringify(
-                        {
-                          method: evt.method,
-                          node: evt.node,
-                          status: evt.status,
-                          latency_ms: evt.latencyMs,
-                          payment_hash: evt.paymentHash,
-                          params: evt.rawParams,
-                          result: evt.rawResult,
-                        },
-                        null,
-                        2,
-                      );
-                      const isHeldStatus =
-                        evt.status === "Received" || evt.status === "Inflight" || evt.status === "Paused";
-
-                      return (
-                        <article key={evt.id} className="audit-card">
-                          <div className="audit-head">
-                            <div className="audit-method-wrap">
-                              <span className="audit-node-tag">{evt.node}</span>
-                              <span className="audit-method">{evt.method}</span>
-                              <span className={`audit-status ${isHeldStatus ? "is-held" : ""}`}>
-                                {evt.status}
-                              </span>
-                            </div>
-                            <span className="audit-latency tabular">
-                              {evt.latencyMs}ms · {formatTimestamp(evt.timestamp)}
-                            </span>
-                          </div>
-
-                          <p className="audit-summary">{evt.summary}</p>
-
-                          {evt.paymentHash && (
-                            <div className="audit-hash">
-                              payment_hash: {evt.paymentHash}
-                            </div>
-                          )}
-
-                          <details className="audit-details">
-                            <summary>Inspect raw JSON-RPC payload</summary>
-                            <div style={{ marginTop: 8 }}>
-                              <button
-                                type="button"
-                                className="copy-icon-btn"
-                                onClick={() =>
-                                  handleCopy(evt.id, jsonPayload, `${evt.method} JSON payload`)
-                                }
-                              >
-                                {copiedKey === evt.id ? <Check size={13} /> : <Copy size={13} />}
-                                {copiedKey === evt.id ? "Copied JSON" : "Copy JSON"}
-                              </button>
-                            </div>
-                            <pre className="audit-pre">{jsonPayload}</pre>
-                          </details>
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-
-              <span className="sr-only" role="status" aria-live="polite">
-                {copyStatusText}
-              </span>
-            </div>
-          </>
-        )}
-      </dialog>
-    </>
-  );
+  const certificate = session?.portableReceipt;
+  return <dialog ref={dialog} aria-labelledby="tech-title" onCancel={onClose}
+    onClick={e => { if (e.target === dialog.current && e.clientX < dialog.current.getBoundingClientRect().left) onClose(); }}>
+    <div className="drawer-head">
+      <h2 id="tech-title">Technical details</h2>
+      <button className="plain" aria-label="Close details" onClick={onClose}><X aria-hidden="true" /></button>
+    </div>
+    <div className="drawer-body">
+      <section>
+        <h3>{sandbox ? "Sandbox simulation" : "Local Fiber bridge"}</h3>
+        <p>{sandbox ? "This sandbox simulates balances and payments. Its log starts with two archived Pudge events."
+          : "Local CKB testnet mode. Demo chat and expert presence are scripted."}</p>
+        <p>Available {channel.localBalanceCkb} CKB / Peer {channel.remoteBalanceCkb} CKB</p>
+        {message && <p className="warning" role="alert">{message}</p>}
+        {session?.state === "ACTIVE" && <p>Billing is paused while you inspect this session.</p>}
+        <div className="pair">
+          <button className="secondary" disabled={disabled} onClick={() => onSwitch(sandbox ? "live_bridge" : "sandbox")}>
+            {sandbox ? "Use local bridge" : "Use sandbox"}
+          </button>
+          {sandbox && <button className="secondary" disabled={disabled} onClick={() => confirm ? onReset() : setConfirm(true)}>
+            {confirm ? "Clear demo sessions" : "Reset sandbox"}
+          </button>}
+        </div>
+        {confirm && <p>This clears sessions and notes for this browser. Close to keep them.</p>}
+      </section>
+      <Quote rail={rail} experts={experts} selectedId={selectedId} />
+      <Evidence />
+      <section>
+        <h3>Implementation</h3>
+        <p>Worker {(facts.raw / 1024).toFixed(2)} KiB raw / {(facts.gzip / 1024).toFixed(2)} KiB gzip (level 9). 0 external runtime dependencies. {facts.tests}/{facts.tests} local tests.</p>
+        <p>Ed25519 certificates use a temporary issuer key. A matching key verifies the signed data within that session.</p>
+        {certificate && <details><summary>Current certificate</summary>
+          <p>Issuer key</p><code>{certificate.issuerPublicKeyHex}</code>
+          <p>Signed payload digest</p><code>{certificate.sha256PayloadHash}</code>
+          <p>Opening payment hash</p><code>{certificate.openingHoldPaymentHash}</code>
+        </details>}
+        {failed && <p role="status">Some details couldn’t load. Reopen to retry.</p>}
+        <details><summary>{sandbox ? "Sandbox" : "Bridge"} event log ({events.length})</summary>
+          <ol className="events">{events.slice().reverse().map(e => <li key={e.id}>
+            <code>{e.method} / {e.status}</code>
+            {e.simulated ? "Simulated" : sandbox ? "Pudge recording / " + e.latencyMs.toFixed(1) + " ms" : e.latencyMs + " ms"}
+            {e.paymentHash && <code>{e.paymentHash}</code>}
+          </li>)}</ol>
+        </details>
+        {spec && <details><summary>Standalone v0.10.1 RUSD examples</summary>
+          <p>Reference payloads only. Hosted tenants need external funding and fresh client-generated payment hashes.</p>
+          {Object.entries(spec.examples).map(([name, example]) => <details key={name}>
+            <summary>{name}</summary><pre>{JSON.stringify(example, null, 2)}</pre>
+          </details>)}
+        </details>}
+      </section>
+    </div>
+  </dialog>;
 }

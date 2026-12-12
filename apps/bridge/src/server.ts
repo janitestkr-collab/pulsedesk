@@ -1,10 +1,17 @@
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
+import { parseRusdQuote, quoteRusd, validLimit, validPriceOverrides } from "@pulsedesk/shared";
 import { LiveFiberBridgeEngine, HttpError, type BridgeEngineOptions } from "./bridge-engine.js";
+import { hostedLspFromEnv, inspectHostedLsp, type HostedLspConfig } from "./hosted-lsp.js";
 
 const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-PulseDesk-Client",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, X-PulseDesk-Client",
+  "Access-Control-Expose-Headers": "Date",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+  "Referrer-Policy": "no-referrer",
+  Vary: "Origin",
 };
 
 const MAX_BODY_BYTES = 256 * 1024;
@@ -56,12 +63,16 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
 export interface BridgeServerOptions extends BridgeEngineOptions {
   host?: string;
   port?: number;
+  hostedLsp?: HostedLspConfig;
+  allowedOrigin?: string;
 }
 
 export function createBridgeServer(options: BridgeServerOptions = {}) {
   const host = options.host ?? process.env.HOST ?? "127.0.0.1";
   const port = options.port ?? Number(process.env.PORT ?? 3001);
   const bridgeUrl = options.bridgeUrl ?? `http://${host}:${port}`;
+  const hostedLsp = options.hostedLsp ?? hostedLspFromEnv();
+  const allowedOrigin = options.allowedOrigin ?? process.env.PULSEDESK_ORIGIN;
 
   const engine = new LiveFiberBridgeEngine({
     nodeARpcUrl: options.nodeARpcUrl ?? process.env.NODE_A_RPC ?? "http://127.0.0.1:8227",
@@ -72,8 +83,23 @@ export function createBridgeServer(options: BridgeServerOptions = {}) {
   const sseResponses = new Set<ServerResponse>();
 
   const server = http.createServer(async (req, res) => {
+    const origin = req.headers.origin;
+    const authority = req.headers.host ?? "";
+    const allowedHost = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(authority) ||
+      authority === new URL(bridgeUrl).host;
+    const allowedBrowser = !origin || origin === allowedOrigin || origin === "http://" + authority ||
+      /^http:\/\/(localhost|127\.0\.0\.1):(4173|5173|8787)$/.test(origin);
+    if (!allowedHost || !allowedBrowser) {
+      sendJson(res, 403, { code: "ORIGIN_DENIED", error: "Local access only." });
+      return;
+    }
+    if (origin) res.setHeader("Access-Control-Allow-Origin", origin);
     const method = (req.method ?? "GET").toUpperCase();
-    const url = new URL(req.url ?? "/", bridgeUrl);
+    let url: URL;
+    try { url = new URL(req.url ?? "/", bridgeUrl); } catch {
+      sendJson(res, 400, { code: "INVALID_URL", error: "Invalid request URL." });
+      return;
+    }
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
 
     if (method === "OPTIONS") {
@@ -112,9 +138,26 @@ export function createBridgeServer(options: BridgeServerOptions = {}) {
         return;
       }
 
+      if (method === "GET" && (pathname === "/api/protocol/rusd-quote" ||
+          pathname === "/api/protocol/hosted-lsp")) {
+        const health = pathname.endsWith("/hosted-lsp");
+        let quote;
+        try {
+          quote = health && !url.search ? quoteRusd("sora-rust-fullstack", 0)
+            : parseRusdQuote(url.searchParams);
+        } catch {
+          throw new HttpError(400, "INVALID_QUOTE", "Choose a listed expert and 0 to 120 intervals.");
+        }
+        sendJson(res, 200, health ? await inspectHostedLsp(hostedLsp, quote) : quote);
+        return;
+      }
+
       // Independent Ed25519 + HTLC SHA-256 Portable Income Receipt verification
       if (method === "POST" && pathname === "/api/receipts/verify") {
         const body = await readJsonBody(req);
+        if ("expectedIssuerPublicKeyHex" in body && typeof body.expectedIssuerPublicKeyHex !== "string") {
+          throw new HttpError(400, "INVALID_PIN", "Invalid issuer key.");
+        }
         const candidate =
           body.receipt && typeof body.receipt === "object" && !Array.isArray(body.receipt)
             ? body.receipt
@@ -198,6 +241,7 @@ export function createBridgeServer(options: BridgeServerOptions = {}) {
 
       if (method === "POST" && pathname === "/api/sessions") {
         const body = await readJsonBody(req);
+        if (!validPriceOverrides(body)) throw new HttpError(400, "INVALID_AMOUNT", "Invalid price.");
         if (typeof body.expertId !== "string" || !body.expertId) {
           throw new HttpError(400, "MISSING_EXPERT_ID", "expertId is required.");
         }
@@ -224,7 +268,9 @@ export function createBridgeServer(options: BridgeServerOptions = {}) {
         }
 
         if (method === "POST" && action === "lock-hold") {
-          sendJson(res, 200, await engine.lockHold(sessionId));
+          const { maxSlices } = await readJsonBody(req);
+          if (!validLimit(maxSlices)) throw new HttpError(400, "INVALID_LIMIT", "Invalid session limit.");
+          sendJson(res, 200, await engine.lockHold(sessionId, maxSlices));
           return;
         }
 
@@ -241,7 +287,11 @@ export function createBridgeServer(options: BridgeServerOptions = {}) {
         }
 
         if (method === "POST" && action === "tick-slice") {
-          sendJson(res, 200, await engine.tickSlice(sessionId));
+          const body = await readJsonBody(req);
+          if ("expectedIndex" in body && !Number.isSafeInteger(body.expectedIndex)) {
+            throw new HttpError(400, "INVALID_INTERVAL", "Use a whole interval index.");
+          }
+          sendJson(res, 200, await engine.tickSlice(sessionId, body.expectedIndex as number | undefined));
           return;
         }
 
@@ -328,11 +378,14 @@ export function createBridgeServer(options: BridgeServerOptions = {}) {
         });
         return;
       }
-      const message = err instanceof Error ? err.message : String(err);
+      if (err instanceof URIError) {
+        sendJson(res, 400, { code: "INVALID_URL", error: "Invalid session address." });
+        return;
+      }
       sendJson(res, 500, {
         ok: false,
         code: "INTERNAL_ERROR",
-        error: message,
+        error: "The bridge could not complete the request. Check the local node status.",
       });
     }
   });

@@ -1,0 +1,4 @@
+# Preserve the original proof byte for byte across checkout platforms.
+docs/live-bridge-e2e-proof.json -text
+# PDF byte offsets and release checksums must survive Windows checkouts.
+*.pdf binary

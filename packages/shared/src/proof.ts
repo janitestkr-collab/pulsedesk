@@ -2,10 +2,8 @@ import type { ChannelSnapshot, NodeSnapshot, VerifiedPudgeProof } from "./types.
 import { ckbToShannons, ckbToUsd } from "./units.js";
 
 /**
- * Real cryptographic proof captured live against two official fnn.exe v0.10.1 nodes
- * on CKB Pudge Testnet (see `docs/live-bridge-e2e-proof.json`).
- * Used transparently in Interactive Sandbox mode so judges can verify the real on-chain
- * channel funding TX and measured Hold Invoice timings on pudge.explorer.nervos.org.
+ * Earlier two-node capture preserved for backwards compatibility. Its balances seed
+ * the sandbox. Use PUDGE_RUN for the later published 5 CKB benchmark.
  */
 export const VERIFIED_PUDGE_PROOF: VerifiedPudgeProof = {
   capturedAt: "2026-12-09T01:17:10+09:00",
@@ -75,9 +73,26 @@ export const VERIFIED_PUDGE_PROOF: VerifiedPudgeProof = {
     codeHash: "0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a",
     hashType: "type",
     args: "0x878fcc6f1f08d48e87bb1c3b3d5083f23f8a39c5d5c764f253b55b998526439b",
-    note: "Whitelisted natively in fnn v0.10.1 testnet config.yml; passing udt_type_script switches the exact same Hold + Streaming flow to dollar-pegged RUSD.",
+    note: "Testnet whitelist entry only. RUSD still needs a separately funded channel.",
   },
 };
+
+/** Public subset of docs/live-bridge-e2e-proof.json, checked against it in the test suite. */
+export const PUDGE_RUN = {
+  capturedAt: "2026-12-09T05:58:11.973Z",
+  fundingTxHash: VERIFIED_PUDGE_PROOF.channel.fundingTxHash,
+  cancelHash: "0x5ebc8c6bd03b6917b19acd26b78bf21e2b43a44a7232db68d463382a3c8195f9",
+  settleHash: "0xeec22ed5dade5b95b7279df7fc5116f14b04a80a207ddb6623c11cc4ea9c6431",
+  openingCkb: 5,
+  totalCkb: 7,
+  balanceBefore: "37460000000",
+  refundLockMs: 161.2,
+  joinLockMs: 121.6,
+  refundMs: 89.8,
+  settleMs: 28.0,
+  slicesMs: [108.1, 107.6],
+  meanMs: 81.2,
+} as const;
 
 export function createProofNodeSnapshots(): { nodeA: NodeSnapshot; nodeB: NodeSnapshot } {
   return {
@@ -101,7 +116,7 @@ export function createProofNodeSnapshots(): { nodeA: NodeSnapshot; nodeB: NodeSn
       pubkey: VERIFIED_PUDGE_PROOF.nodeB.pubkey,
       cktAddress: VERIFIED_PUDGE_PROOF.nodeB.cktAddress,
       chainHash: VERIFIED_PUDGE_PROOF.chainHash,
-      connectedPeers: 2,
+      connectedPeers: 3,
     },
   };
 }

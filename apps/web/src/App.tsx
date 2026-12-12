@@ -1,525 +1,216 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, X } from "lucide-react";
-import type {
-  ChannelSnapshot,
-  DemoSpeed,
-  ExpertWithAffordability,
-  FiberRpcAuditEvent,
-  RuntimeMode,
-  SessionRecord,
-  StatusResponse,
+import { useEffect, useRef, useState } from "react";
+import {
+  attachAffordability, type ChannelSnapshot, type ExpertProfile, type SessionRecord,
 } from "@pulsedesk/shared";
+import { ApiError, pulseApi, type RailPreference, type SessionEnvelope } from "./lib/api";
+import { friendlyError, requestedExpert } from "./lib/format";
+import { TopBar } from "./components/TopBar";
 import { DiscoveryScreen } from "./components/DiscoveryScreen";
-import { FiberProofDrawer } from "./components/FiberProofDrawer";
 import { HoldLobbyScreen } from "./components/HoldLobbyScreen";
 import { LiveRoomScreen } from "./components/LiveRoomScreen";
 import { ReceiptScreen } from "./components/ReceiptScreen";
-import { TopBar } from "./components/TopBar";
-import { ApiError, LOCAL_BRIDGE_BASE_URL, pulseApi, type RailPreference } from "./lib/api";
+import { FiberProofDrawer } from "./components/FiberProofDrawer";
 
-interface NoticeBanner {
-  kind: "warning" | "error";
-  message: string;
-  commandHint?: string;
+const localPath = "live_bridge";
+const key = (rail: RailPreference) => "pulsedesk.open." + rail;
+function remember(rail: RailPreference, id?: string) {
+  try {
+    if (id) sessionStorage.setItem(key(rail), id);
+    else sessionStorage.removeItem(key(rail));
+  } catch { /* Private browsing may disable storage. The current tab still works. */ }
+}
+function prior(rail: RailPreference) {
+  try { return sessionStorage.getItem(key(rail)); } catch { return null; }
 }
 
 export function App() {
   const [rail, setRail] = useState<RailPreference>("sandbox");
-  const [connectingBridge, setConnectingBridge] = useState(false);
-  const [status, setStatus] = useState<StatusResponse | null>(null);
-  const [channel, setChannel] = useState<ChannelSnapshot | null>(null);
-  const [experts, setExperts] = useState<ExpertWithAffordability[]>([]);
-  const [auditEvents, setAuditEvents] = useState<FiberRpcAuditEvent[]>([]);
-  const [loadingExperts, setLoadingExperts] = useState(true);
-
+  const [experts, setExperts] = useState<ExpertProfile[]>([]);
+  const [channel, setChannel] = useState<ChannelSnapshot>();
   const [session, setSession] = useState<SessionRecord | null>(null);
-  const [bookingExpertId, setBookingExpertId] = useState<string | null>(null);
-  const [focusedExpertId, setFocusedExpertId] = useState<string | null>(() => {
-    const raw = new URLSearchParams(window.location.search).get("expert")?.trim() ?? "";
-    return raw.length > 0 && raw.length <= 64 ? raw : null;
-  });
-  const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [notice, setNotice] = useState<NoticeBanner | null>(null);
-  const syncSeqRef = useRef(0);
+  const [expertId, setExpertId] = useState(requestedExpert);
+  const [busy, setBusy] = useState<string | null>("loading");
+  const [notice, setNotice] = useState("");
+  const [uncertain, setUncertain] = useState(false);
+  const [gone, setGone] = useState(false);
+  const [holdDeadline, setHoldDeadline] = useState(0);
+  const [inspect, setInspect] = useState(false);
+  const serial = useRef(0);
+  const locked = useRef(false);
+  const main = useRef<HTMLElement>(null);
+  const active = session?.state === "ACTIVE";
+  const held = session?.state === "HOLD_LOCKED";
+  const local = rail === localPath;
 
-  const activeMode: RuntimeMode = status?.mode ?? "sandbox_verified_proof";
+  function apply(next: SessionRecord, target: RailPreference = rail, serviceTime = Date.now()) {
+    if (next.state === "HOLD_LOCKED") {
+      // HTTP Date has second precision. Never grant more than the offered hold window.
+      const remaining = Date.parse(next.holdExpiresAt || "") - serviceTime;
+      setHoldDeadline(performance.now() + Math.min(remaining, next.expert.holdWindowSeconds * 1000));
+    }
+    setSession(next);
+    setChannel(next.channel);
+    setUncertain(false);
+    setGone(false);
+    remember(target, ["ACTIVE", "HOLD_LOCKED", "SETTLED"].includes(next.state) ? next.id : undefined);
+  }
 
-  const refreshRailData = useCallback(async (targetRail: RailPreference) => {
-    const seq = ++syncSeqRef.current;
-    const [nextStatus, nextExperts, nextAudit] = await Promise.all([
-      pulseApi.getStatus(targetRail),
-      pulseApi.getExperts(targetRail),
-      pulseApi.getAuditLog(targetRail, 80),
-    ]);
-    if (seq !== syncSeqRef.current) return;
-    setStatus(nextStatus);
-    setChannel(nextExperts.channel);
-    setExperts(nextExperts.experts);
-    setAuditEvents(nextAudit.events);
-  }, []);
-
-  // Initial load from same-origin Worker/Sandbox API (or live bridge if ?rail=live)
-  useEffect(() => {
-    let cancelled = false;
-    const params = new URLSearchParams(window.location.search);
-    const wantsLive = params.get("rail") === "live";
-
-    const boot = async () => {
-      setLoadingExperts(true);
-      try {
-        if (wantsLive) {
-          try {
-            await pulseApi.probeLocalBridge();
-            if (!cancelled) {
-              setRail("live_bridge");
-              await refreshRailData("live_bridge");
-              return;
-            }
-          } catch {
-            if (!cancelled) {
-              setNotice({
-                kind: "warning",
-                message:
-                  "Local Fiber Bridge (:3001) was not detected. Running in Interactive Sandbox with verified Pudge Testnet proof.",
-                commandHint: "npm run demo:nodes:start && npm run start:bridge",
-              });
-            }
-          }
-        }
-        await refreshRailData("sandbox");
-      } catch (err) {
-        if (!cancelled) {
-          setNotice({
-            kind: "error",
-            message: err instanceof Error ? err.message : "Failed to initialize PulseDesk API.",
-          });
-        }
-      } finally {
-        if (!cancelled) {
-          setLoadingExperts(false);
+  async function connect(target: RailPreference, reset = false) {
+    if (active || held || locked.current) return;
+    const seq = ++serial.current;
+    setBusy("loading");
+    setNotice("");
+    try {
+      if (target === localPath) await pulseApi.probeLocalBridge();
+      if (reset && target === "sandbox") await pulseApi.resetSandbox();
+      const data = await pulseApi.getExperts(target);
+      if (!data.experts?.length || !data.channel) throw new Error("No directory");
+      const id = prior(target);
+      let restored: SessionEnvelope | undefined;
+      if (id) {
+        try { restored = await pulseApi.getSession(target, id); }
+        catch (error) {
+          if (!(error instanceof ApiError && error.status === 404)) throw error;
+          remember(target);
         }
       }
-    };
-
-    void boot();
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshRailData]);
-
-  // Live SSE subscription when connected to Local Fiber Bridge (:3001)
-  useEffect(() => {
-    if (rail !== "live_bridge") return;
-
-    const es = new EventSource(`${LOCAL_BRIDGE_BASE_URL}/api/events`);
-
-    es.addEventListener("snapshot", (event) => {
-      try {
-        const data = JSON.parse((event as MessageEvent<string>).data) as {
-          status?: StatusResponse;
-          auditLog?: FiberRpcAuditEvent[];
-        };
-        if (data.status) {
-          setStatus(data.status);
-          setChannel(data.status.channel);
-        }
-        if (Array.isArray(data.auditLog)) {
-          setAuditEvents(data.auditLog);
-        }
-      } catch {
-        // Ignore malformed SSE payload
-      }
-    });
-
-    es.addEventListener("audit", (event) => {
-      try {
-        const evt = JSON.parse((event as MessageEvent<string>).data) as FiberRpcAuditEvent;
-        setAuditEvents((prev) => [...prev.slice(-99), evt]);
-      } catch {
-        // Ignore
-      }
-    });
-
-    es.addEventListener("channel", (event) => {
-      try {
-        const nextChannel = JSON.parse((event as MessageEvent<string>).data) as ChannelSnapshot;
-        setChannel(nextChannel);
-      } catch {
-        // Ignore
-      }
-    });
-
-    return () => {
-      es.close();
-    };
-  }, [rail]);
-
-  const handleSelectRail = async (nextRail: RailPreference) => {
-    if (nextRail === rail) return;
-    setNotice(null);
-
-    if (nextRail === "live_bridge") {
-      setConnectingBridge(true);
-      try {
-        await pulseApi.probeLocalBridge();
-        setRail("live_bridge");
-        setSession(null);
-        await refreshRailData("live_bridge");
-      } catch {
-        setRail("sandbox");
-        setNotice({
-          kind: "warning",
-          message:
-            "Local Fiber Bridge (:3001) is not running on this machine. Staying in Interactive Sandbox · Verified Pudge Proof.",
-          commandHint: "npm run demo:nodes:start && npm run start:bridge",
-        });
-      } finally {
-        setConnectingBridge(false);
-      }
-      return;
-    }
-
-    setRail("sandbox");
-    setSession(null);
-    setLoadingExperts(true);
-    try {
-      await refreshRailData("sandbox");
-    } finally {
-      setLoadingExperts(false);
-    }
-  };
-
-  const syncAuditAfterMutation = useCallback(
-    async (newEvents?: FiberRpcAuditEvent[]) => {
-      const seq = ++syncSeqRef.current;
-      if (newEvents && newEvents.length > 0) {
-        setAuditEvents((prev) => {
-          const seen = new Set(prev.map((e) => e.id));
-          const merged = [...prev];
-          for (const evt of newEvents) {
-            if (!seen.has(evt.id)) merged.push(evt);
-          }
-          return merged.slice(-100);
-        });
-      }
-      try {
-        const [nextAudit, nextExperts] = await Promise.all([
-          pulseApi.getAuditLog(rail, 80),
-          pulseApi.getExperts(rail),
-        ]);
-        if (seq !== syncSeqRef.current) return;
-        setAuditEvents(nextAudit.events);
-        setExperts(nextExperts.experts);
-        setChannel(nextExperts.channel);
-      } catch {
-        // Non-fatal background sync
-      }
-    },
-    [rail],
-  );
-
-  const reportError = (err: unknown, fallback: string) => {
-    if (err instanceof ApiError) {
-      setNotice({ kind: "error", message: err.message });
-    } else if (err instanceof Error) {
-      setNotice({ kind: "error", message: err.message });
-    } else {
-      setNotice({ kind: "error", message: fallback });
-    }
-  };
-
-  const handleReserveExpert = async (expert: ExpertWithAffordability) => {
-    setNotice(null);
-    setBookingExpertId(expert.id);
-    try {
-      const res = await pulseApi.createSession(rail, {
-        expertId: expert.id,
-        demoSpeed: "real_30s",
-      });
-      syncSeqRef.current += 1;
-      setSession(res.session);
-      setChannel(res.session.channel);
-      setBookingExpertId(null);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (err) {
-      reportError(err, "Unable to reserve live desk.");
-    } finally {
-      setBookingExpertId(null);
-    }
-  };
-
-  const handleLockHold = async () => {
-    if (!session) return;
-    setNotice(null);
-    setBusyAction("lock");
-    try {
-      const res = await pulseApi.lockHold(rail, session.id);
-      setSession(res.session);
-      setChannel(res.channel);
-      setBusyAction(null);
-      void syncAuditAfterMutation(res.auditEvents).catch(() => {});
-    } catch (err) {
-      reportError(err, "Failed to lock protected deposit.");
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleCancelHold = async () => {
-    if (!session) return;
-    setNotice(null);
-    setBusyAction("cancel");
-    try {
-      const res = await pulseApi.cancelHold(rail, session.id, "No-show or bad fit");
-      setSession(res.session);
-      setChannel(res.channel);
-      setBusyAction(null);
-      void syncAuditAfterMutation(res.auditEvents).catch(() => {});
-    } catch (err) {
-      reportError(err, "Failed to cancel protected deposit.");
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleJoinStart = async () => {
-    if (!session) return;
-    setNotice(null);
-    setBusyAction("join");
-    try {
-      const res = await pulseApi.joinStart(rail, session.id);
-      setSession(res.session);
-      setChannel(res.channel);
-      setBusyAction(null);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      void syncAuditAfterMutation(res.auditEvents).catch(() => {});
-    } catch (err) {
-      reportError(err, "Failed to start live session.");
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleTickSlice = async () => {
-    if (!session || session.state !== "ACTIVE") return;
-    setBusyAction("tick");
-    try {
-      const res = await pulseApi.tickSlice(rail, session.id);
-      setSession(res.session);
-      setChannel(res.channel);
-      setBusyAction(null);
-      void syncAuditAfterMutation(res.auditEvents).catch(() => {});
-    } catch (err) {
-      reportError(err, "Unable to settle billing slice.");
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleChangeSpeed = async (demoSpeed: DemoSpeed) => {
-    if (!session) return;
-    setBusyAction("speed");
-    try {
-      const res = await pulseApi.setSpeed(rail, session.id, demoSpeed);
-      setSession(res.session);
-      setBusyAction(null);
-    } catch (err) {
-      reportError(err, "Failed to change billing pace.");
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleToggleDisconnect = async (disconnect: boolean) => {
-    if (!session) return;
-    setNotice(null);
-    setBusyAction("heartbeat");
-    try {
-      const res = await pulseApi.heartbeat(rail, session.id, {
-        role: "learner",
-        disconnect,
-        reconnect: !disconnect,
-        reason: disconnect
-          ? "Connection drop simulated — Auto-Disconnect Protection halted billing"
-          : undefined,
-      });
-      setSession(res.session);
-      setBusyAction(null);
-      void syncAuditAfterMutation().catch(() => {});
-    } catch (err) {
-      reportError(err, "Failed to update connection heartbeat.");
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleSendChat = async (sender: "learner" | "expert", text: string) => {
-    if (!session) return;
-    try {
-      const res = await pulseApi.postChat(rail, session.id, { sender, text });
-      setSession(res.session);
-    } catch (err) {
-      reportError(err, "Failed to send chat message.");
-    }
-  };
-
-  const handleSaveScratchpad = async (content: string) => {
-    if (!session) return;
-    try {
-      const res = await pulseApi.updateScratchpad(rail, session.id, content);
-      setSession(res.session);
-    } catch {
-      // Quiet retry on next edit
-    }
-  };
-
-  const handleEndSession = async () => {
-    if (!session) return;
-    setNotice(null);
-    setBusyAction("end");
-    try {
-      const res = await pulseApi.endSession(rail, session.id, { endedBy: "learner" });
-      setSession(res.session);
-      setChannel(res.channel);
-      setBusyAction(null);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      void syncAuditAfterMutation().catch(() => {});
-    } catch (err) {
-      reportError(err, "Failed to end session cleanly.");
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleResetSandbox = async () => {
-    setNotice(null);
-    setBusyAction("reset");
-    try {
-      await pulseApi.resetSandbox();
+      if (seq !== serial.current) return;
+      setExperts(data.experts);
+      setRail(target);
+      setChannel(data.channel);
       setSession(null);
-      await refreshRailData("sandbox");
-    } catch (err) {
-      reportError(err, "Failed to reset sandbox budget.");
-    } finally {
-      setBusyAction(null);
-    }
-  };
+      setUncertain(false);
+      setGone(false);
+      if (restored) {
+        apply(restored.session, target, restored.serviceTime);
+        if (restored.session.state === "ACTIVE") {
+          setUncertain(true);
+          setNotice("Your session is open. Check the latest total before continuing.");
+        }
+      } else if (id) {
+        setNotice("The previous room expired. Its session data is no longer available.");
+      }
+      const url = new URL(location.href);
+      if (target === localPath) url.searchParams.set("rail", "live");
+      else url.searchParams.delete("rail");
+      if (url.href !== location.href) history.replaceState(null, "", url);
+      setInspect(false);
+    } catch {
+      if (seq !== serial.current) return;
+      if (target === localPath && !experts.length) {
+        await connect("sandbox");
+        if (seq + 1 === serial.current) setNotice("The local service is unavailable. You’re in the sandbox.");
+      } else {
+        setNotice(target === localPath ? "The local service is unavailable. Check the bridge and both nodes."
+          : "The directory couldn’t load. Check your connection and retry.");
+      }
+    } finally { if (seq === serial.current) setBusy(null); }
+  }
 
-  const handleGoHome = () => {
+  useEffect(() => {
+    const route = () => setExpertId(requestedExpert());
+    window.addEventListener("popstate", route);
+    void connect(new URLSearchParams(location.search).get("rail") === "live" ? localPath : "sandbox");
+    return () => {
+      ++serial.current;
+      window.removeEventListener("popstate", route);
+    };
+  }, []);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    main.current?.focus({ preventScroll: true });
+  }, [session?.state, expertId]);
+
+  function home() {
+    if (locked.current || ((active || held) && !gone)) return;
+    remember(rail);
     setSession(null);
-    setNotice(null);
-    void refreshRailData(rail);
-  };
+    setNotice("");
+    setGone(false);
+    setUncertain(false);
+    if (requestedExpert() !== null) {
+      const url = new URL(location.href);
+      url.searchParams.delete("expert");
+      history.pushState(null, "", url);
+      setExpertId(null);
+    }
+  }
 
-  return (
-    <div className="app-shell">
-      <a href="#main-content" className="skip-link">
-        Skip to main content
-      </a>
+  // Serialize money actions. After a lost reply, read the room before sending anything else.
+  async function change(action: string, work: () => Promise<SessionEnvelope>) {
+    if (locked.current || (uncertain && action !== "refresh")) return false;
+    locked.current = true;
+    setBusy(action);
+    setNotice("");
+    if (session && action === "hold") remember(rail, session.id);
+    try {
+      const { session: next, serviceTime } = await work();
+      if (!next || !next.channel) throw new Error("Missing session");
+      apply(next, rail, serviceTime);
+      return true;
+    } catch (error) {
+      if (session) {
+        setUncertain(true);
+        if (error instanceof ApiError && error.status === 404) {
+          setGone(true);
+          remember(rail);
+        }
+      }
+      setNotice(friendlyError(error));
+      return false;
+    } finally {
+      locked.current = false;
+      setBusy(null);
+    }
+  }
 
-      <TopBar
-        rail={rail}
-        activeMode={activeMode}
-        connectingBridge={connectingBridge}
-        channel={channel}
-        onSelectRail={handleSelectRail}
-        onGoHome={handleGoHome}
-      />
+  async function edit(field: "chat" | "scratchpad", work: () => Promise<SessionEnvelope>) {
+    try {
+      const { session: next } = await work();
+      setSession(prev => prev?.id === next.id && prev.state === "ACTIVE"
+        ? { ...prev, [field]: next[field] } : prev);
+      return true;
+    } catch {
+      setNotice(field === "chat" ? "Your message wasn’t sent. Try again." : "Notes weren’t saved. Your edits are still here.");
+      return false;
+    }
+  }
 
-      {notice && (
-        <div className="inline-notice" role="status" aria-live="polite">
-          <div className={`inline-notice-box ${notice.kind === "error" ? "is-error" : ""}`}>
-            <div className="inline-notice-text">
-              <AlertTriangle size={17} aria-hidden="true" style={{ flexShrink: 0 }} />
-              <span>
-                {notice.message}{" "}
-                {notice.commandHint && (
-                  <code className="inline-notice-code">{notice.commandHint}</code>
-                )}
-              </span>
-            </div>
-            <button
-              type="button"
-              className="btn btn-secondary btn-compact"
-              onClick={() => setNotice(null)}
-              aria-label="Dismiss notification"
-            >
-              <X size={14} aria-hidden="true" />
-              Dismiss
-            </button>
-          </div>
-        </div>
-      )}
-
-      <main id="main-content" className="app-main">
-        {!session && (
-          <DiscoveryScreen
-            experts={experts}
-            loading={loadingExperts}
-            bookingExpertId={bookingExpertId}
-            focusedExpertId={focusedExpertId}
-            onClearFocusedExpert={() => {
-              setFocusedExpertId(null);
-              const url = new URL(window.location.href);
-              url.searchParams.delete("expert");
-              window.history.replaceState({}, "", url.pathname + url.search + url.hash);
-            }}
-            onReserveExpert={handleReserveExpert}
-          />
-        )}
-
-        {session &&
-          (session.state === "IDLE" ||
-            session.state === "HOLD_LOCKED" ||
-            session.state === "CANCELLED_REFUNDED") && (
-            <HoldLobbyScreen
-              session={session}
-              busyAction={busyAction}
-              onLockHold={handleLockHold}
-              onCancelHold={handleCancelHold}
-              onJoinStart={handleJoinStart}
-              onBackToDesk={handleGoHome}
-              onOpenInspector={() => setInspectorOpen(true)}
-            />
-          )}
-
-        {session && session.state === "ACTIVE" && (
-          <LiveRoomScreen
-            session={session}
-            busyAction={busyAction}
-            onTickSlice={handleTickSlice}
-            onChangeSpeed={handleChangeSpeed}
-            onToggleDisconnect={handleToggleDisconnect}
-            onSendChat={handleSendChat}
-            onSaveScratchpad={handleSaveScratchpad}
-            onEndSession={handleEndSession}
-          />
-        )}
-
-        {session && session.state === "SETTLED" && (
-          <ReceiptScreen
-            session={session}
-            rail={rail}
-            activeMode={activeMode}
-            busyAction={busyAction}
-            onBookAnother={handleGoHome}
-            onResetSandbox={handleResetSandbox}
-          />
-        )}
-      </main>
-
-      <FiberProofDrawer
-        open={inspectorOpen}
-        rail={rail}
-        status={status}
-        channel={channel}
-        auditEvents={auditEvents}
-        onOpen={() => setInspectorOpen(true)}
-        onClose={() => setInspectorOpen(false)}
-      />
-    </div>
-  );
+  const blocked = uncertain || inspect;
+  const expertList = channel ? attachAffordability(experts, channel) : [];
+  return <>
+    <TopBar local={local} available={channel?.localBalanceUsd} ready={!!channel && !busy} onInspect={() => setInspect(true)} />
+    <main ref={main} tabIndex={-1}>
+      <p className="mode">{local ? "Local test network" : "Sandbox"} / Sample experts and replies. No real money.</p>
+      {notice && !inspect && <div className="notice" role="alert">{notice}
+        {gone ? <button className="secondary" onClick={home}>Back to experts</button>
+          : uncertain && session ? <button className="secondary" disabled={!!busy}
+            onClick={() => change("refresh", () => pulseApi.getSession(rail, session.id))}>Refresh session</button>
+          : channel && <button className="plain" onClick={() => setNotice("")}>Dismiss</button>}
+      </div>}
+      {!channel ? busy ? <p role="status">Finding experts…</p> :
+        <button className="secondary" onClick={() => connect(rail)}>Retry</button> :
+        !session ? <DiscoveryScreen experts={expertList} expertId={expertId} busy={!!busy}
+          onAll={home}
+          onReview={expert => change("review", () => pulseApi.createSession(rail, { expertId: expert.id, demoSpeed: "real_30s" }))} />
+        : session.state === "IDLE" || held ? <HoldLobbyScreen session={session} deadline={holdDeadline} busy={uncertain ? "unconfirmed" : busy}
+          onBack={home} onHold={limit => change("hold", () => pulseApi.lockHold(rail, session.id, limit))}
+          onCancel={() => change("cancel", () => pulseApi.cancelHold(rail, session.id))}
+          onStart={() => change("start", () => pulseApi.joinStart(rail, session.id))} />
+        : active ? <LiveRoomScreen session={session} busy={busy} blocked={blocked}
+          onTick={() => change("tick", () => pulseApi.tickSlice(rail, session.id, session.slices.length + 1))}
+          onPause={pause => change("pause", () => pulseApi.heartbeat(rail, session.id, {
+            role: "learner", disconnect: pause, reconnect: !pause,
+          }))}
+          onSpeed={speed => change("speed", () => pulseApi.setSpeed(rail, session.id, speed))}
+          onEnd={() => change("end", () => pulseApi.endSession(rail, session.id, { endedBy: "learner" }))}
+          onChat={(sender, text) => edit("chat", () => pulseApi.postChat(rail, session.id, { sender, text }))}
+          onSave={content => edit("scratchpad", () => pulseApi.updateScratchpad(rail, session.id, content))} />
+        : <ReceiptScreen session={session} rail={rail} onHome={home} />}
+    </main>
+    {inspect && channel && <FiberProofDrawer rail={rail} experts={experts} channel={channel}
+      session={session} selectedId={session?.expertId || expertId} disabled={!!busy || active || held || uncertain}
+      message={notice} onSwitch={next => connect(next)} onReset={() => connect("sandbox", true)}
+      onClose={() => setInspect(false)} />}
+  </>;
 }
-
-export default App;

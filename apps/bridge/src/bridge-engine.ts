@@ -12,6 +12,8 @@ import {
   computeEconomicsComparison,
   generateReceiptIssuerKeyPair,
   getExpertById,
+  limitReached,
+  recordInterval,
   hexToShannons,
   round1,
   round4,
@@ -67,6 +69,12 @@ export interface BridgeEngineOptions {
 const PUDGE_EXPLORER_TX_BASE = "https://pudge.explorer.nervos.org/transaction/";
 const MAX_AUDIT_LOG = 500;
 
+function readyCkbChannel(channels: FiberChannel[], peer: string) {
+  return channels.find(c => c.pubkey === peer && c.state?.state_name === "ChannelReady" &&
+    c.enabled !== false && c.funding_udt_type_script == null &&
+    typeof c.channel_outpoint === "string" && /^0x[0-9a-f]{72}$/i.test(c.channel_outpoint));
+}
+
 export class LiveFiberBridgeEngine {
   readonly nodeA: FiberRpcClient;
   readonly nodeB: FiberRpcClient;
@@ -112,8 +120,8 @@ export class LiveFiberBridgeEngine {
 
     try {
       const infoB = (await this.nodeB.nodeInfo()).result;
+      if (infoB.chain_hash !== VERIFIED_PUDGE_PROOF.chainHash) throw new Error("Wrong test network");
       expertNodePubkey = infoB.pubkey;
-      this.cachedNodeBPubkey = infoB.pubkey;
       if (Array.isArray(infoB.udt_cfg_infos)) {
         liveNodeUdtWhitelist = infoB.udt_cfg_infos;
       }
@@ -193,7 +201,7 @@ export class LiveFiberBridgeEngine {
     return {
       label,
       role: label === "nodeA" ? "learner" : "expert",
-      rpcUrl: label === "nodeA" ? this.nodeA.rpcUrl : this.nodeB.rpcUrl,
+      rpcUrl: new URL(label === "nodeA" ? this.nodeA.rpcUrl : this.nodeB.rpcUrl).origin,
       version: info.version,
       commitHash: info.commit_hash,
       pubkey: info.pubkey,
@@ -214,11 +222,9 @@ export class LiveFiberBridgeEngine {
     const remoteCkb = shannonsToCkb(remoteShannons);
     const receivedCkb = shannonsToCkb(receivedShannons);
 
-    const outpoint = channel.channel_outpoint ?? VERIFIED_PUDGE_PROOF.channel.channelOutpoint;
-    const fundingTxHash =
-      outpoint.startsWith("0x") && outpoint.length >= 66
-        ? outpoint.slice(0, 66)
-        : VERIFIED_PUDGE_PROOF.channel.fundingTxHash;
+    const outpoint = channel.channel_outpoint;
+    if (!outpoint) throw new HttpError(503, "NO_FUNDING_TX", "Missing channel funding outpoint.");
+    const fundingTxHash = outpoint.slice(0, 66);
 
     return {
       channelId: channel.channel_id,
@@ -256,10 +262,13 @@ export class LiveFiberBridgeEngine {
       throw new HttpError(
         503,
         "FIBER_NODES_OFFLINE",
-        `Local Fiber nodes (${this.nodeA.rpcUrl}, ${this.nodeB.rpcUrl}) are unreachable. Run scripts/start-local-nodes.ps1 first. (${err instanceof Error ? err.message : String(err)})`,
+        "Local nodes are unreachable. Check the two testnet nodes before starting a session.",
       );
     }
 
+    if (infoA.chain_hash !== VERIFIED_PUDGE_PROOF.chainHash || infoB.chain_hash !== infoA.chain_hash) {
+      throw new HttpError(503, "WRONG_NETWORK", "Both local nodes must be on the Pudge testnet.");
+    }
     this.cachedNodeBPubkey = infoB.pubkey;
 
     const [peersARes, peersBRes] = await Promise.all([
@@ -292,8 +301,7 @@ export class LiveFiberBridgeEngine {
 
     const chRes = await this.nodeA.listChannels({ pubkey: infoB.pubkey });
     const channels = chRes.result.channels ?? [];
-    const active =
-      channels.find((c) => c.state?.state_name === "ChannelReady") ?? channels[0];
+    const active = readyCkbChannel(channels, infoB.pubkey);
 
     if (!active) {
       throw new HttpError(
@@ -320,8 +328,7 @@ export class LiveFiberBridgeEngine {
     }
     const chRes = await this.nodeA.listChannels({ pubkey: this.cachedNodeBPubkey });
     const channels = chRes.result.channels ?? [];
-    const active =
-      channels.find((c) => c.state?.state_name === "ChannelReady") ?? channels[0];
+    const active = readyCkbChannel(channels, this.cachedNodeBPubkey);
     if (!active) {
       throw new HttpError(503, "NO_READY_CHANNEL", "No ready Fiber channel between nodeA and nodeB.");
     }
@@ -415,7 +422,7 @@ export class LiveFiberBridgeEngine {
     }
 
     const now = new Date().toISOString();
-    const id = `sess_${randomUUID().slice(0, 10)}`;
+    const id = `sess_${randomUUID()}`;
     const learnerName = input.learnerName?.trim() || "You (Learner)";
 
     const session: SessionRecord = {
@@ -441,7 +448,7 @@ export class LiveFiberBridgeEngine {
           id: `msg_${randomUUID().slice(0, 8)}`,
           sender: "system",
           senderName: "PulseDesk",
-          text: `Desk reserved with ${expert.name}. Lock the protected opening deposit (${openingHoldCkb} CKB) to notify the expert — 100% instant auto-refund if no-show.`,
+          text: `Review the opening fee for ${expert.name} before reserving a spot.`,
           timestamp: now,
         },
       ],
@@ -461,7 +468,7 @@ export class LiveFiberBridgeEngine {
     return session;
   }
 
-  async lockHold(sessionId: string): Promise<{
+  async lockHold(sessionId: string, maxSlices?: number): Promise<{
     mode: "live_fiber";
     session: SessionRecord;
     hold: HoldInvoiceRecord;
@@ -600,6 +607,7 @@ export class LiveFiberBridgeEngine {
       };
 
       session.state = "HOLD_LOCKED";
+      session.maxSlices = maxSlices;
       session.hold = hold;
       session.holdExpiresAt = new Date(
         now.getTime() + session.expert.holdWindowSeconds * 1000,
@@ -610,7 +618,7 @@ export class LiveFiberBridgeEngine {
         id: `msg_${randomUUID().slice(0, 8)}`,
         sender: "system",
         senderName: "PulseDesk",
-        text: `Protected deposit (${session.openingHoldCkb} CKB) locked in ${lockLatencyMs}ms. Waiting for ${session.expert.name} to join — cancel anytime for an instant 100% refund.`,
+        text: "Your deposit is on hold. Cancel before joining to release it.",
         timestamp: nowIso,
       });
 
@@ -702,7 +710,7 @@ export class LiveFiberBridgeEngine {
           sessionId,
           node: "nodeA",
           method: "get_payment",
-          summary: `100% Auto-Refund verified in ${refundMs}ms (${session.hold.amountCkb} CKB restored, ${shannonsLost} shannons lost)`,
+          summary: `Cancellation confirmed in ${refundMs} ms. Balance shortfall: ${shannonsLost} shannons.`,
           paymentHash,
           status: finalState.payStatus,
           latencyMs: refundMs,
@@ -765,7 +773,8 @@ export class LiveFiberBridgeEngine {
         id: `msg_${randomUUID().slice(0, 8)}`,
         sender: "system",
         senderName: "PulseDesk",
-        text: `100% Refunded Instantly (${session.hold.amountCkb} CKB in ${refundMs}ms, 0 shannons lost). Reason: ${reason?.trim() || "Cancelled before session start"}.`,
+        text: shannonsLost ? "Cancellation confirmed. Check the balance difference."
+          : `Deposit returned. ${reason?.trim() || "Cancelled before joining."}`,
         timestamp: nowIso,
       });
 
@@ -802,6 +811,9 @@ export class LiveFiberBridgeEngine {
         );
       }
 
+      if (!session.holdExpiresAt || !(Date.parse(session.holdExpiresAt) > Date.now())) {
+        throw new HttpError(409, "HOLD_EXPIRED", "The reservation expired. Cancel to release the hold.");
+      }
       const preimageHex = this.holdPreimages.get(sessionId);
       if (!preimageHex) {
         throw new HttpError(
@@ -826,7 +838,7 @@ export class LiveFiberBridgeEngine {
           status: "Settling",
           latencyMs: settleRes.latencyMs,
           amountCkb: session.hold.amountCkb,
-          rawParams: { payment_hash: paymentHash, payment_preimage: preimageHex },
+          rawParams: { payment_hash: paymentHash },
         }),
       );
 
@@ -900,7 +912,7 @@ export class LiveFiberBridgeEngine {
           id: `msg_${randomUUID().slice(0, 8)}`,
           sender: "expert",
           senderName: session.expert.name,
-          text: `Hey! I'm live on the desk now — drop your question or edit the scratchpad and we'll dive right in.`,
+          text: session.expert.firstQuestion,
           timestamp: nowIso,
         },
       );
@@ -917,7 +929,7 @@ export class LiveFiberBridgeEngine {
     });
   }
 
-  async tickSlice(sessionId: string): Promise<{
+  async tickSlice(sessionId: string, expectedIndex?: number): Promise<{
     mode: "live_fiber";
     session: SessionRecord;
     slice: SliceReceipt;
@@ -934,6 +946,10 @@ export class LiveFiberBridgeEngine {
         );
       }
 
+      if (expectedIndex !== undefined && session.slices.length + 1 !== expectedIndex) {
+        throw new HttpError(409, "STALE_INTERVAL", "That billing interval has changed.");
+      }
+      if (limitReached(session)) throw new HttpError(409, "SESSION_LIMIT", "Session limit reached.");
       // Auto-Disconnect Guard check
       if (session.presence.staleAfterMs) {
         const elapsed = Date.now() - Date.parse(session.presence.lastHeartbeatAt);
@@ -1023,7 +1039,7 @@ export class LiveFiberBridgeEngine {
           sessionId,
           node: "nodeA",
           method: "send_payment",
-          summary: `Slice #${sliceIndex} settled (${session.rateCkbPerSlice} CKB in ${latencyMs}ms) -> Expert instant payout`,
+          summary: `Interval ${sliceIndex} settled for ${session.rateCkbPerSlice} CKB in ${latencyMs} ms.`,
           paymentHash,
           status: "Success",
           latencyMs,
@@ -1054,7 +1070,7 @@ export class LiveFiberBridgeEngine {
         mode: "live_fiber",
       };
 
-      session.slices.push(slice);
+      recordInterval(session, slice);
       const slicesSumCkb = session.slices.reduce((acc, s) => acc + s.amountCkb, 0);
       session.totalPaidCkb = round4(session.openingHoldCkb + slicesSumCkb);
       session.totalPaidUsd = ckbToUsd(session.totalPaidCkb);
@@ -1178,7 +1194,7 @@ export class LiveFiberBridgeEngine {
     } else {
       const wasPaused = session.presence.meteringPaused;
       session.presence.lastHeartbeatAt = nowIso;
-      if (input.reconnect === true || input.disconnect === false) {
+      if (!limitReached(session) && (input.reconnect === true || input.disconnect === false)) {
         session.presence.connectionHealthy = true;
         session.presence.meteringPaused = false;
         session.presence.pauseReason = undefined;

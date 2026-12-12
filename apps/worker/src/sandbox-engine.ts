@@ -2,6 +2,7 @@ import {
   CURATED_EXPERTS,
   DISPLAY_USD_PER_CKB,
   PORTABLE_RECEIPT_VERSION,
+  PUDGE_RUN,
   VERIFIED_PUDGE_PROOF,
   attachAffordability,
   buildRusdProtocolSpec,
@@ -12,6 +13,8 @@ import {
   createProofNodeSnapshots,
   generateReceiptIssuerKeyPair,
   getExpertById,
+  limitReached,
+  recordInterval,
   round1,
   round4,
   shannonsToCkb,
@@ -128,7 +131,7 @@ export class SandboxFiberEngine {
   }
 
   private seedInitialProofAudit(): void {
-    const proof = VERIFIED_PUDGE_PROOF;
+    const proof = PUDGE_RUN;
     this.auditLog.push(
       {
         id: "aud_pudge_proof_settle",
@@ -136,17 +139,14 @@ export class SandboxFiberEngine {
         mode: "sandbox_verified_proof",
         node: "nodeB",
         method: "settle_invoice",
-        summary: `Verified Pudge Proof: 10 CKB Hold Invoice settled Paid/Success in ${proof.holdSettleProof.settleLatencyMs}ms (real fnn v0.10.1 capture)`,
-        paymentHash: proof.holdSettleProof.paymentHash,
+        summary: "Recorded Pudge opening payment",
+        paymentHash: proof.settleHash,
         status: "Paid",
-        latencyMs: proof.holdSettleProof.settleLatencyMs,
-        amountCkb: proof.holdSettleProof.amountCkb,
+        latencyMs: proof.settleMs,
+        amountCkb: proof.openingCkb,
         simulated: false,
         rawResult: {
-          funding_tx_hash: proof.channel.fundingTxHash,
-          explorer: proof.channel.pudgeExplorerUrl,
-          nodeB_status: proof.holdSettleProof.statusFinalNodeB,
-          nodeA_status: proof.holdSettleProof.statusFinalNodeA,
+          funding_tx_hash: proof.fundingTxHash,
         },
       },
       {
@@ -155,15 +155,15 @@ export class SandboxFiberEngine {
         mode: "sandbox_verified_proof",
         node: "nodeB",
         method: "cancel_invoice",
-        summary: `Verified Pudge Proof: 15 CKB Hold Invoice cancelled in ${proof.holdCancelProof.cancelLatencyMs}ms — 100% auto-refund (0 shannons lost)`,
-        paymentHash: proof.holdCancelProof.paymentHash,
+        summary: "Recorded Pudge cancellation",
+        paymentHash: proof.cancelHash,
         status: "Cancelled",
-        latencyMs: proof.holdCancelProof.cancelLatencyMs,
-        amountCkb: proof.holdCancelProof.amountCkb,
+        latencyMs: proof.refundMs,
+        amountCkb: proof.openingCkb,
         simulated: false,
         rawResult: {
-          local_before_shannons: proof.holdCancelProof.localBeforeShannons,
-          local_after_shannons: proof.holdCancelProof.localAfterShannons,
+          local_before_shannons: proof.balanceBefore,
+          local_after_shannons: proof.balanceBefore,
           shannons_lost: 0,
         },
       },
@@ -293,6 +293,11 @@ export class SandboxFiberEngine {
   }
 
   createSession(input: CreateSessionInput): SessionRecord {
+    if (this.sessions.size >= 12) {
+      const old = [...this.sessions.values()].find(s => s.state !== "ACTIVE" && s.state !== "HOLD_LOCKED");
+      if (!old) throw new SandboxHttpError(409, "TOO_MANY_SESSIONS", "Finish an open session first.");
+      this.sessions.delete(old.id);
+    }
     const expert = getExpertById(input.expertId);
     if (!expert) {
       throw new SandboxHttpError(400, "INVALID_EXPERT", `Unknown expertId: ${input.expertId}`);
@@ -318,7 +323,7 @@ export class SandboxFiberEngine {
     }
 
     const nowIso = new Date().toISOString();
-    const id = shortId("sess");
+    const id = "sess_" + crypto.randomUUID();
     const learnerName = input.learnerName?.trim() || "You (Learner)";
 
     const session: SessionRecord = {
@@ -344,7 +349,7 @@ export class SandboxFiberEngine {
           id: shortId("msg"),
           sender: "system",
           senderName: "PulseDesk",
-          text: `Desk reserved with ${expert.name} (Interactive Sandbox · Verified Pudge Proof). Lock the protected deposit (${openingHoldCkb} CKB) to hold funds without charging yet.`,
+          text: `Review the opening fee for ${expert.name} before reserving a spot.`,
           timestamp: nowIso,
         },
       ],
@@ -363,7 +368,7 @@ export class SandboxFiberEngine {
     return session;
   }
 
-  async lockHold(sessionId: string): Promise<{
+  async lockHold(sessionId: string, maxSlices?: number): Promise<{
     mode: "sandbox_verified_proof";
     session: SessionRecord;
     hold: HoldInvoiceRecord;
@@ -394,6 +399,9 @@ export class SandboxFiberEngine {
     const paymentHash = await sha256Hex(preimageBytes);
     const invoiceAddress = makeSandboxInvoiceAddress(paymentHash, amountShannons);
 
+    if (this.localShannons < amountShannons) {
+      throw new SandboxHttpError(402, "INSUFFICIENT_CHANNEL_BALANCE", "The available balance changed.");
+    }
     this.holdPreimages.set(sessionId, preimageHex);
     this.localShannons -= amountShannons;
     this.offeredTlcShannons += amountShannons;
@@ -401,7 +409,7 @@ export class SandboxFiberEngine {
     const nowIso = now.toISOString();
     this.channelUpdatedAt = nowIso;
 
-    const lockLatencyMs = 82.4;
+    const lockLatencyMs = PUDGE_RUN.joinLockMs;
     const channelAfter = this.getChannelSnapshot();
     const events: FiberRpcAuditEvent[] = [
       this.recordAudit({
@@ -453,6 +461,7 @@ export class SandboxFiberEngine {
     };
 
     session.state = "HOLD_LOCKED";
+    session.maxSlices = maxSlices;
     session.hold = hold;
     session.holdExpiresAt = new Date(
       now.getTime() + session.expert.holdWindowSeconds * 1000,
@@ -463,7 +472,7 @@ export class SandboxFiberEngine {
       id: shortId("msg"),
       sender: "system",
       senderName: "PulseDesk",
-      text: `Protected deposit (${session.openingHoldCkb} CKB) held — not charged yet. Cancel for instant 100% auto-refund or click Mentor Join to start.`,
+      text: "Your deposit is on hold. Cancel before joining to release it.",
       timestamp: nowIso,
     });
 
@@ -509,14 +518,14 @@ export class SandboxFiberEngine {
     const nowIso = new Date().toISOString();
     this.channelUpdatedAt = nowIso;
     const channelAfter = this.getChannelSnapshot();
-    const refundMs = VERIFIED_PUDGE_PROOF.holdCancelProof.cancelLatencyMs; // 128.4ms verified benchmark
+    const refundMs = PUDGE_RUN.refundMs;
 
     const events: FiberRpcAuditEvent[] = [
       this.recordAudit({
         sessionId,
         node: "nodeB",
         method: "cancel_invoice",
-        summary: `[Sandbox] Cancelled Hold Invoice (${session.hold.amountCkb} CKB) -> 100% HTLC auto-refund (0 shannons lost)`,
+        summary: `[Sandbox] Released ${session.hold.amountCkb} CKB on cancellation.`,
         paymentHash: session.hold.paymentHash,
         status: "Cancelled",
         latencyMs: refundMs,
@@ -579,7 +588,7 @@ export class SandboxFiberEngine {
       id: shortId("msg"),
       sender: "system",
       senderName: "PulseDesk",
-      text: `100% Refunded Instantly (${session.hold.amountCkb} CKB, 0 shannons lost). Reason: ${reason?.trim() || "Cancelled before session start"}.`,
+      text: `Deposit returned. ${reason?.trim() || "Cancelled before joining."}`,
       timestamp: nowIso,
     });
 
@@ -612,6 +621,9 @@ export class SandboxFiberEngine {
       );
     }
 
+    if (!session.holdExpiresAt || !(Date.parse(session.holdExpiresAt) > Date.now())) {
+      throw new SandboxHttpError(409, "HOLD_EXPIRED", "The reservation expired. Cancel to release the hold.");
+    }
     const preimageHex = this.holdPreimages.get(sessionId);
     if (!preimageHex) {
       throw new SandboxHttpError(500, "MISSING_PREIMAGE", "Hold preimage missing from gatekeeper.");
@@ -626,7 +638,7 @@ export class SandboxFiberEngine {
     const nowIso = new Date().toISOString();
     this.channelUpdatedAt = nowIso;
     const channelAfter = this.getChannelSnapshot();
-    const settleMs = VERIFIED_PUDGE_PROOF.holdSettleProof.settleLatencyMs; // 56.8ms verified benchmark
+    const settleMs = PUDGE_RUN.settleMs;
 
     const events: FiberRpcAuditEvent[] = [
       this.recordAudit({
@@ -682,7 +694,7 @@ export class SandboxFiberEngine {
         id: shortId("msg"),
         sender: "expert",
         senderName: session.expert.name,
-        text: "Great to connect! Share your context in chat or edit the live scratchpad and let's solve it together.",
+        text: session.expert.firstQuestion,
         timestamp: nowIso,
       },
     );
@@ -712,6 +724,7 @@ export class SandboxFiberEngine {
       );
     }
 
+    if (limitReached(session)) throw new SandboxHttpError(409, "SESSION_LIMIT", "Session limit reached.");
     if (session.presence.staleAfterMs) {
       const elapsed = Date.now() - Date.parse(session.presence.lastHeartbeatAt);
       if (elapsed > session.presence.staleAfterMs && !session.presence.meteringPaused) {
@@ -746,12 +759,15 @@ export class SandboxFiberEngine {
     const paymentHash = await sha256Hex(bytes);
     const invoiceAddress = makeSandboxInvoiceAddress(paymentHash, amountShannons);
 
+    if (this.localShannons < amountShannons || session.presence.meteringPaused) {
+      throw new SandboxHttpError(409, "METERING_PAUSED", "The available balance or connection changed.");
+    }
     this.localShannons -= amountShannons;
     this.remoteShannons += amountShannons;
     const nowIso = new Date().toISOString();
     this.channelUpdatedAt = nowIso;
     const channelAfter = this.getChannelSnapshot();
-    const latencyMs = round1(58 + ((sliceIndex * 13) % 37));
+    const latencyMs = PUDGE_RUN.slicesMs[(sliceIndex - 1) % PUDGE_RUN.slicesMs.length];
 
     const events: FiberRpcAuditEvent[] = [
       this.recordAudit({
@@ -774,7 +790,7 @@ export class SandboxFiberEngine {
         sessionId,
         node: "nodeA",
         method: "send_payment",
-        summary: `[Sandbox] Slice #${sliceIndex} settled (${session.rateCkbPerSlice} CKB, ~${latencyMs}ms) -> Expert instant payout`,
+        summary: `[Sandbox] Simulated interval ${sliceIndex} for ${session.rateCkbPerSlice} CKB.`,
         paymentHash,
         status: "Success",
         latencyMs,
@@ -804,7 +820,7 @@ export class SandboxFiberEngine {
       mode: "sandbox_verified_proof",
     };
 
-    session.slices.push(slice);
+    recordInterval(session, slice);
     const slicesSumCkb = session.slices.reduce((acc, s) => acc + s.amountCkb, 0);
     session.totalPaidCkb = round4(session.openingHoldCkb + slicesSumCkb);
     session.totalPaidUsd = ckbToUsd(session.totalPaidCkb);
@@ -839,6 +855,7 @@ export class SandboxFiberEngine {
       timestamp: nowIso,
     };
     session.chat.push(message);
+    if (session.chat.length > 80) session.chat.splice(0, session.chat.length - 80);
     session.updatedAt = nowIso;
     return { mode: "sandbox_verified_proof", message, session };
   }
@@ -922,7 +939,7 @@ export class SandboxFiberEngine {
     } else {
       const wasPaused = session.presence.meteringPaused;
       session.presence.lastHeartbeatAt = nowIso;
-      if (input.reconnect === true || input.disconnect === false) {
+      if (!limitReached(session) && (input.reconnect === true || input.disconnect === false)) {
         session.presence.connectionHealthy = true;
         session.presence.meteringPaused = false;
         session.presence.pauseReason = undefined;

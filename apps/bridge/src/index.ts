@@ -6,18 +6,13 @@ bridge
   .start()
   .then(async () => {
     console.log(`[PulseDesk Bridge] Listening on ${bridge.bridgeUrl}`);
-    console.log(
-      `[PulseDesk Bridge] nodeA=${bridge.engine.nodeA.rpcUrl} | nodeB=${bridge.engine.nodeB.rpcUrl}`,
-    );
     try {
       const status = await bridge.engine.getStatus();
       console.log(
         `[PulseDesk Bridge] Connected to fnn v${status.nodeA.version} | channel=${status.channel.channelId.slice(0, 14)}... | local=${status.channel.localBalanceCkb} CKB | remote=${status.channel.remoteBalanceCkb} CKB`,
       );
-    } catch (err) {
-      console.warn(
-        `[PulseDesk Bridge] Started in standby (local fnn nodes not ready yet): ${err instanceof Error ? err.message : String(err)}`,
-      );
+    } catch {
+      console.warn("[PulseDesk Bridge] Standby. Check local fnn nodes and the testnet channel.");
     }
   })
   .catch((err) => {

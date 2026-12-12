@@ -5,17 +5,23 @@
   "type": "module",
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/bridge",
+    "apps/worker"
   ],
   "engines": {
     "node": ">=20.0.0"
   },
   "scripts": {
+    "test": "npm run test:unit",
     "build": "npm run build -w @pulsedesk/shared && npm run build -w @pulsedesk/bridge && npm run typecheck -w @pulsedesk/worker",
     "typecheck": "npm run build -w @pulsedesk/shared && npm run typecheck -w @pulsedesk/bridge && npm run typecheck -w @pulsedesk/worker",
-    "test:unit": "npm run build -w @pulsedesk/shared && npm run test -w @pulsedesk/shared && npm run test -w @pulsedesk/worker",
+    "test:unit": "npm run build -w @pulsedesk/shared && npm run build -w @pulsedesk/bridge && node --test packages/shared/test/shared.test.mjs packages/shared/test/rusd.test.mjs apps/worker/test/worker.test.mjs apps/bridge/test/hosted-lsp.test.mjs",
     "test:live-e2e": "npm run build -w @pulsedesk/shared && npm run build -w @pulsedesk/bridge && node apps/bridge/test/live-e2e.mjs",
     "check:worker-bundle": "node scripts/check-worker-bundle.mjs",
+    "preview:local": "node scripts/local-preview.mjs",
+    "test:e2e": "node scripts/e2e.mjs",
+    "verify:rusd": "node scripts/verify-rusd.mjs",
+    "check:facts": "node scripts/check-facts.mjs",
     "start:bridge": "npm run start -w @pulsedesk/bridge",
     "demo:nodes:start": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/start-local-nodes.ps1",
     "demo:nodes:stop": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/stop-local-nodes.ps1"

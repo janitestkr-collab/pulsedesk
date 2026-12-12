@@ -1,12 +1,19 @@
 import type { EconomicsComparison } from "./types.js";
 import { round1, round2 } from "./units.js";
 
-/** Traditional tutoring/mentoring platform benchmark (Preply 18-33%, Codementor ~23.5% -> 28% midpoint). */
+/** Optional hypothetical comparison, independent of any marketplace's pricing. */
 export const TRADITIONAL_PLATFORM_FEE_PCT = 28;
 
 /** Stripe standard card processing floor ($0.30 fixed + 2.9%). */
 export const STRIPE_FIXED_FEE_USD = 0.30;
 export const STRIPE_PERCENT_FEE_PCT = 2.9;
+
+/** US domestic card illustration, before cent rounding. Not an observed charge. */
+export const CARD_EXAMPLE = {
+  amount: 0.5,
+  fee: STRIPE_FIXED_FEE_USD + 0.5 * STRIPE_PERCENT_FEE_PCT / 100,
+  get percent() { return round1(this.fee / this.amount * 100); },
+};
 
 export interface ComputeEconomicsInput {
   sessionTotalUsd: number;
@@ -50,18 +57,18 @@ export function computeEconomicsComparison(input: ComputeEconomicsInput): Econom
       platformFeeUsd: 0,
       custodyUsd: 0,
       expertNetUsd: sessionTotalUsd,
-      payoutDelayLabel: "<200ms instant per slice ($0 min)",
-      noShowRefundLabel: "100% auto-refund via cancel_invoice (<200ms, $0 fee)",
+      payoutDelayLabel: "Recorded per completed interval",
+      noShowRefundLabel: "Cancel before joining to release the deposit",
     },
     traditionalPlatform: {
-      benchmarkName: "Preply / Codementor",
+      benchmarkName: "Illustrative marketplace",
       platformFeePct: TRADITIONAL_PLATFORM_FEE_PCT,
-      feeRangeLabel: "25%–33% commission + FX/withdrawal friction",
+      feeRangeLabel: "Assumed 28% commission",
       platformFeeUsd: traditionalFeeUsd,
       expertNetUsd: traditionalExpertNetUsd,
       expertSavingsOnPulseDeskUsd: expertSavingsUsd,
-      payoutDelayLabel: "7–14 days ($50 minimum withdrawal)",
-      noShowRefundLabel: "Manual support ticket, 5–10 business days",
+      payoutDelayLabel: "Not modeled",
+      noShowRefundLabel: "Not modeled",
     },
     stripeMicroBilling: {
       fixedFeeUsd: STRIPE_FIXED_FEE_USD,
@@ -70,8 +77,11 @@ export function computeEconomicsComparison(input: ComputeEconomicsInput): Econom
       perSliceEffectiveFeePct,
       totalFeesIfBilledPerSliceUsd: totalStripeFeesUsd,
       totalEffectiveFeePct,
+      // Legacy flag for our 30% threshold, not a processor's acceptance decision.
       economicallyImpossible: perSliceEffectiveFeePct >= 30,
-      explanation: `At $${STRIPE_FIXED_FEE_USD.toFixed(2)} + ${STRIPE_PERCENT_FEE_PCT}% per card charge, billing a $${rateUsdPerSlice.toFixed(2)} 30-second slice on Stripe burns $${perSliceFeeUsd.toFixed(2)} (${perSliceEffectiveFeePct.toFixed(1)}% fee loss). Fiber channels settle it off-chain in <200ms for $0 direct rail fee.`,
+      explanation: rateUsdPerSlice < 0.50
+        ? "Below the USD minimum. Formula only, no standalone card charge."
+        : "Illustrative US domestic card rate, $0.30 + 2.9% before cent rounding.",
     },
   };
 }

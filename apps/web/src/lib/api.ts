@@ -9,6 +9,7 @@ import type {
   PortableIncomeReceipt,
   ReceiptVerificationResult,
   RusdProtocolSpecResponse,
+  RusdQuote,
   RuntimeMode,
   SessionReceipt,
   SessionRecord,
@@ -76,6 +77,9 @@ async function requestJson<T>(
       throw new ApiError(response.status, code, message);
     }
 
+    // Anchor the countdown to the service clock, including after a reload.
+    const serviceTime = Date.parse(response.headers.get("Date") ?? "");
+    if (parsed.session && Number.isFinite(serviceTime)) parsed.serviceTime = serviceTime;
     return parsed as unknown as T;
   } catch (err) {
     if (err instanceof ApiError) throw err;
@@ -109,6 +113,7 @@ export interface AuditLogResponse {
 export interface SessionEnvelope {
   mode: RuntimeMode;
   session: SessionRecord;
+  serviceTime?: number;
 }
 
 export interface LockHoldResponse {
@@ -188,10 +193,10 @@ export const pulseApi = {
     return requestJson(rail, `/api/sessions/${encodeURIComponent(sessionId)}`, { method: "GET" });
   },
 
-  lockHold(rail: RailPreference, sessionId: string): Promise<LockHoldResponse> {
+  lockHold(rail: RailPreference, sessionId: string, maxSlices?: number): Promise<LockHoldResponse> {
     return requestJson(rail, `/api/sessions/${encodeURIComponent(sessionId)}/lock-hold`, {
       method: "POST",
-      body: "{}",
+      body: JSON.stringify({ maxSlices }),
     });
   },
 
@@ -209,10 +214,10 @@ export const pulseApi = {
     });
   },
 
-  tickSlice(rail: RailPreference, sessionId: string): Promise<TickSliceResponse> {
+  tickSlice(rail: RailPreference, sessionId: string, expectedIndex: number): Promise<TickSliceResponse> {
     return requestJson(rail, `/api/sessions/${encodeURIComponent(sessionId)}/tick-slice`, {
       method: "POST",
-      body: "{}",
+      body: JSON.stringify({ expectedIndex }),
     });
   },
 
@@ -284,6 +289,19 @@ export const pulseApi = {
         ...(expectedIssuerPublicKeyHex ? { expectedIssuerPublicKeyHex } : {}),
       }),
     });
+  },
+
+  quote(rail: RailPreference, expert: string, slices: number) {
+    const query = new URLSearchParams({ expert, slices: String(slices) });
+    return requestJson<RusdQuote>(rail, "/api/protocol/rusd-quote?" + query);
+  },
+
+  inspect(rail: RailPreference, expert: string, slices: number) {
+    const query = new URLSearchParams({ expert, slices: String(slices) });
+    return requestJson<{
+      state: string; checked: boolean; requiredUnits: string; targetVersion: string;
+      maxInboundUnits?: string | null;
+    }>(rail, "/api/protocol/hosted-lsp?" + query);
   },
 
   getRusdProtocolSpec(rail: RailPreference): Promise<RusdProtocolSpecResponse> {

@@ -1,4 +1,6 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
+import * as allShared from "../dist/index.js";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -124,6 +126,46 @@ test("verified Pudge Testnet proof embeds exact funding TX and real hold latenci
   assert.equal(VERIFIED_PUDGE_PROOF.holdCancelProof.cancelLatencyMs, 128.4);
   assert.equal(VERIFIED_PUDGE_PROOF.holdCancelProof.shannonsLost, 0);
   assert.equal(VERIFIED_PUDGE_PROOF.holdCancelProof.exact100PctRefund, true);
+});
+
+const capture = JSON.parse(readFileSync(new URL("../../../docs/live-bridge-e2e-proof.json", import.meta.url)));
+const captured = capture.portableReceiptVerification.portableReceipt;
+
+test("the preserved two-node run still verifies and the displayed timings belong to that run", async () => {
+  const { PUDGE_RUN: run } = allShared;
+  const refund = capture.flow1_noShowAutoRefund;
+  const paid = capture.flow2_liveMeteredSession;
+  assert.equal((await verifyPortableReceipt(captured)).valid, true);
+  assert.equal(run.capturedAt, capture.startedAt);
+  assert.equal(run.fundingTxHash, capture.channelInitial.fundingTxHash);
+  assert.equal(run.cancelHash, refund.paymentHash);
+  assert.equal(run.settleHash, paid.holdPaymentHash);
+  assert.equal(run.refundMs, refund.refundLatencyMs);
+  assert.equal(run.refundLockMs, refund.lockLatencyMs);
+  assert.equal(run.joinLockMs, paid.lockLatencyMs);
+  assert.equal(run.settleMs, paid.settleLatencyMs);
+  assert.deepEqual(run.slicesMs, paid.slices.map(s => s.latencyMs));
+  assert.equal(run.meanMs, paid.receipt.avgSettlementMs);
+  assert.equal(run.meanMs, Math.round((run.settleMs + run.slicesMs[0] + run.slicesMs[1]) * 10 / 3) / 10);
+  assert.equal(run.openingCkb, paid.openingHoldCkb);
+  assert.equal(run.totalCkb, paid.totalPaidCkb);
+  assert.equal(run.balanceBefore, refund.localBeforeShannons);
+  assert.equal(run.balanceBefore, refund.localAfterShannons);
+  assert.ok(paid.disconnectGuardBlockedSlice409);
+});
+
+test("issuer pin, signature algorithm and unsigned certificate fields cannot be silently ignored", async () => {
+  for (const receipt of [
+    { ...captured, signatureAlgorithm: "other" },
+    { ...captured, learnerName: "sample" },
+    { ...captured, extraIncome: 1 },
+  ]) assert.equal((await verifyPortableReceipt(receipt)).valid, false);
+  for (const expectedIssuerPublicKeyHex of ["", "00".repeat(32), "invalid"]) {
+    assert.equal((await verifyPortableReceipt(captured, { expectedIssuerPublicKeyHex })).valid, false);
+  }
+  const checked = await verifyPortableReceipt(captured, { expectedIssuerPublicKeyHex: captured.issuerPublicKeyHex });
+  assert.ok(checked.valid);
+  assert.equal(checked.checks.filter(c => c.passed).length, 5);
 });
 
 test("Ed25519 portable receipt signs and verifies canonically with HTLC preimage check", async () => {
