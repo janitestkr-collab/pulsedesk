@@ -14,6 +14,8 @@ interface Props {
   onStart: () => void;
 }
 
+const CAP_MINUTES = [1, 3, 5, 10] as const;
+
 export function HoldLobbyScreen({ session, deadline, busy, onBack, onHold, onCancel, onStart }: Props) {
   const { expert, openingHoldUsd: fee, rateUsdPerSlice: rate } = session;
   const held = session.state === "HOLD_LOCKED";
@@ -37,34 +39,68 @@ export function HoldLobbyScreen({ session, deadline, busy, onBack, onHold, onCan
     }
   }, [held, left, busy, onCancel]);
 
-  return <section className="narrow" data-screen={held ? "waiting" : "review"}>
+  return <section className="narrow stage-enter" data-screen={held ? "waiting" : "review"}>
     {!held && <button className="plain back" onClick={onBack} disabled={!!busy}><ArrowLeft aria-hidden="true" /> Back to experts</button>}
     <div className="sheet">
-      <div className="identity"><Avatar expert={expert} /><div><strong>{expert.name}</strong><p>{expert.role}</p></div></div>
+      <div className="identity">
+        <Avatar expert={expert} />
+        <div className="identity-meta">
+          <div className="profile-head">
+            <strong>{expert.name}</strong>
+            <span className="live-pill"><span className="live-dot" aria-hidden="true" />Live 1:1</span>
+          </div>
+          <p>{expert.role}</p>
+        </div>
+      </div>
+
       <h1>{held ? (left > 0 ? "Your spot is reserved" : "The reservation expired") : "Review your session"}</h1>
+
       {held ? <>
-        <div className="countdown"><Clock3 aria-hidden="true"/><strong role="timer">{clock(left)}</strong> left to join</div>
-        <p>{usd(fee)} is on hold. Join to pay the opening fee, or cancel for a full refund.</p>
+        <div className="countdown">
+          <Clock3 aria-hidden="true" />
+          <strong role="timer">{clock(left)}</strong>
+          <span>left to join</span>
+        </div>
+        <p className="lead-copy">{usd(fee)} is on hold. Join to pay the opening fee, or cancel for a full refund (<strong className="emerald">$0 no-show fee</strong>).</p>
         <p className="muted">Keep this tab open. At zero we’ll request a refund. Wait for confirmation before leaving.</p>
       </> : <>
-        <p>We’ll hold {usd(fee)} for {expert.holdWindowSeconds / 60} minutes. Cancel for free before you join.</p>
+        <p className="lead-copy">We’ll hold {usd(fee)} for {expert.holdWindowSeconds / 60} minutes. Cancel before joining for a <strong className="emerald">$0 no-show fee</strong>.</p>
         <dl className="breakdown">
           <div><dt>Opening fee</dt><dd>{usd(fee)}</dd></div>
           <div><dt>Each full 30 seconds</dt><dd>{usd(rate)}</dd></div>
           <div className="total"><dt>{limit ? "Maximum total" : "Example for 1 minute"}</dt>
             <dd aria-live="polite">{amount(limit || 2)}</dd></div>
         </dl>
-        <label className="limit">Stop billing after
-          <select disabled={!!busy} value={limit} onChange={e => setLimit(Number(e.target.value))}>
-            <option value="0">I’ll stop the timer myself</option>
-            {[1, 3, 5, 10].map(minutes => <option key={minutes} value={minutes * 2}>
-              {minutes} {minutes === 1 ? "minute" : "minutes"} / {amount(minutes * 2)} maximum
-            </option>)}
-          </select>
-        </label>
-        <p className="assurance"><ShieldCheck aria-hidden="true" />Your deposit covers the opening fee. You pay it once.</p>
+        <div className="cap-picker">
+          <label className="limit">Stop billing after
+            <select disabled={!!busy} value={limit} onChange={e => setLimit(Number(e.target.value))}>
+              <option value="0">I’ll stop the timer myself</option>
+              {CAP_MINUTES.map(minutes => <option key={minutes} value={minutes * 2}>
+                {minutes} {minutes === 1 ? "minute" : "minutes"} / {amount(minutes * 2)} maximum
+              </option>)}
+            </select>
+          </label>
+          <div className="cap-pills" role="group" aria-label="Quick cap presets">
+            {CAP_MINUTES.map(minutes => {
+              const slices = minutes * 2;
+              const selected = limit === slices;
+              return <button
+                key={minutes}
+                type="button"
+                className={selected ? "cap-pill selected" : "cap-pill"}
+                disabled={!!busy}
+                aria-pressed={selected}
+                onClick={() => setLimit(selected ? 0 : slices)}
+              >
+                {selected ? `${minutes} min · ${amount(slices)}` : `${minutes} min`}
+              </button>;
+            })}
+          </div>
+        </div>
+        <p className="assurance"><ShieldCheck aria-hidden="true" /><span>Your deposit covers the opening fee. You pay it once.</span></p>
       </>}
-      {held ? <>
+
+      {held ? <div className="hold-actions">
         <button className="primary wide" onClick={onStart} disabled={!!busy || !(left > 0)}>
           {busy === "start" ? "Joining…" : "Join demo for " + usd(fee)}
         </button>
@@ -73,7 +109,7 @@ export function HoldLobbyScreen({ session, deadline, busy, onBack, onHold, onCan
         <button className="secondary wide" onClick={onCancel} disabled={!!busy}>
           {busy === "cancel" ? "Releasing deposit…" : "Cancel and refund " + usd(fee)}
         </button>
-      </> : <button className="primary wide" onClick={() => onHold(limit || undefined)} disabled={!!busy}>
+      </div> : <button className="primary wide" onClick={() => onHold(limit || undefined)} disabled={!!busy}>
         {busy === "hold" ? "Reserving…" : "Reserve with " + usd(fee)}
       </button>}
     </div>

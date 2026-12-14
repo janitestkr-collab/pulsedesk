@@ -2,9 +2,9 @@
 
 **A one-minute interview rehearsal with Dina costs $2.10.** Choose the one-minute limit before reserving. Dina earns $1.50 when you join and $0.30 for each full 30 seconds. After two intervals, billing stops. Cancel before joining and you get the full deposit back.
 
-[Try Dina’s sandbox](https://pulsedesk.quiet-ledger-27a12e8884b5.workers.dev/?expert=dina-ielts-english) · [Read the eight-slide pitch](docs/PulseDesk-Pitch-Deck.pdf) · [Watch the 1:48 recording](https://youtu.be/_CvFdjhtriA) · [Inspect the two-node log](docs/live-bridge-e2e-proof.json) · [Read the CKBoost answers](docs/CKBOOST_QUEST_PACK.md)
+[Try Dina’s sandbox](https://pulsedesk.quiet-ledger-27a12e8884b5.workers.dev/?expert=dina-ielts-english) · [Read the eight-slide pitch](docs/PulseDesk-Pitch-Deck.pdf) · [Watch the 1:15 walkthrough](https://youtu.be/n0B5GnFjqkc) · [Inspect the two-node log](docs/live-bridge-e2e-proof.json) · [Read the CKBoost answers](docs/CKBOOST_QUEST_PACK.md)
 
-The [hosted sandbox](https://pulsedesk.quiet-ledger-27a12e8884b5.workers.dev/) simulates money, sessions and expert replies. The browser can check real Ed25519 signatures on demo receipts. The earlier video shows a local Fiber bridge on Pudge testnet. The separate two-node log below records native CKB payments. The hosted LSP adapter has only been tested with local fixtures.
+The [hosted sandbox](https://pulsedesk.quiet-ledger-27a12e8884b5.workers.dev/) simulates money, sessions and expert replies. The browser can check real Ed25519 signatures on demo receipts. The 1:15 walkthrough exercises the hosted sandbox, $2.10 hard cap, Ed25519 tamper check, and recorded two-node Pudge log below. The hosted LSP adapter has only been tested with local fixtures.
 
 ![Dina’s demo session reaches its $2.10 limit after two intervals. No more time can be added.](docs/screens/03-live-meter.png)
 
@@ -59,7 +59,7 @@ The **81.2 ms** mean covers the three successful payments, excluding locks and c
 
 The sandbox starts from an earlier 390 / 10 CKB example for compatibility. **Technical details** keeps the December 9 benchmark separate from the current session.
 
-**Reading the original video.** The recorded 8.4 CKB example and the 7 CKB benchmark used different amounts. The video predates the spending limit and uses older button labels. At [1:15](https://youtu.be/_CvFdjhtriA?t=75), the old UI models a card payment below the USD minimum. Its platform comparison and annual savings are illustrative assumptions. Use the $0.50 example above. The closing speed claim is specific to the clip. A separate lock took 161.2 ms in the archived run. Charging covers the opening and completed 30-second intervals.
+**Archived local-bridge clip.** An [earlier 1:48 clip](https://youtu.be/_CvFdjhtriA) recorded a pre-cap prototype against two local Pudge nodes; use the 1:15 walkthrough above and the December 9 benchmark table for current UI, pricing, and measurements.
 
 ## Inspect the protocols
 

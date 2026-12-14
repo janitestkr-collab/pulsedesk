@@ -4,7 +4,7 @@ import {
 } from "@pulsedesk/shared";
 import { ApiError, pulseApi, type RailPreference, type SessionEnvelope } from "./lib/api";
 import { friendlyError, requestedExpert } from "./lib/format";
-import { TopBar } from "./components/TopBar";
+import { TopBar, type StudioStep } from "./components/TopBar";
 import { DiscoveryScreen } from "./components/DiscoveryScreen";
 import { HoldLobbyScreen } from "./components/HoldLobbyScreen";
 import { LiveRoomScreen } from "./components/LiveRoomScreen";
@@ -30,6 +30,7 @@ export function App() {
   const [session, setSession] = useState<SessionRecord | null>(null);
   const [expertId, setExpertId] = useState(requestedExpert);
   const [busy, setBusy] = useState<string | null>("loading");
+  const [roomDirty, setRoomDirty] = useState(false);
   const [notice, setNotice] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const [gone, setGone] = useState(false);
@@ -52,6 +53,7 @@ export function App() {
     setChannel(next.channel);
     setUncertain(false);
     setGone(false);
+    if (next.state !== "ACTIVE") setRoomDirty(false);
     remember(target, ["ACTIVE", "HOLD_LOCKED", "SETTLED"].includes(next.state) ? next.id : undefined);
   }
 
@@ -85,7 +87,7 @@ export function App() {
         apply(restored.session, target, restored.serviceTime);
         if (restored.session.state === "ACTIVE") {
           setUncertain(true);
-          setNotice("Your session is open. Check the latest total before continuing.");
+          setNotice("Your session is open. Refresh session to confirm the latest total before continuing or ending.");
         }
       } else if (id) {
         setNotice("The previous room expired. Its session data is no longer available.");
@@ -128,6 +130,7 @@ export function App() {
     setNotice("");
     setGone(false);
     setUncertain(false);
+    setRoomDirty(false);
     if (requestedExpert() !== null) {
       const url = new URL(location.href);
       url.searchParams.delete("expert");
@@ -178,17 +181,39 @@ export function App() {
 
   const blocked = uncertain || inspect;
   const expertList = channel ? attachAffordability(experts, channel) : [];
+  const step: StudioStep = !session
+    ? "discover"
+    : session.state === "IDLE" || held
+      ? "review"
+      : active
+        ? "room"
+        : "receipt";
+
   return <>
-    <TopBar local={local} available={channel?.localBalanceUsd} ready={!!channel && !busy} onInspect={() => setInspect(true)} />
+    <TopBar
+      local={local}
+      available={channel?.localBalanceUsd}
+      step={step}
+      active={active}
+      endDisabled={!!busy || roomDirty || uncertain}
+      endTitle={uncertain ? "Refresh session to confirm the latest state before ending" : undefined}
+      ending={busy === "end"}
+      onEnd={session ? () => void change("end", () => pulseApi.endSession(rail, session.id, { endedBy: "learner" })) : undefined}
+      ready={!!channel && !busy}
+      onInspect={() => setInspect(true)}
+    />
     <main ref={main} tabIndex={-1}>
-      <p className="mode">{local ? "Local test network" : "Sandbox"} / Sample experts and replies. No real money.</p>
-      {notice && !inspect && <div className="notice" role="alert">{notice}
-        {gone ? <button className="secondary" onClick={home}>Back to experts</button>
-          : uncertain && session ? <button className="secondary" disabled={!!busy}
-            onClick={() => change("refresh", () => pulseApi.getSession(rail, session.id))}>Refresh session</button>
-          : channel && <button className="plain" onClick={() => setNotice("")}>Dismiss</button>}
+      <p className="mode">{local ? "Local test network" : "Sandbox"} · Sample experts and replies. No real money.</p>
+      {notice && !inspect && <div className="notice" role="alert">
+        <span>{notice}</span>
+        <div className="notice-actions">
+          {gone ? <button className="secondary" onClick={home}>Back to experts</button>
+            : uncertain && session ? <button className="secondary" disabled={!!busy}
+              onClick={() => change("refresh", () => pulseApi.getSession(rail, session.id))}>Refresh session</button>
+            : channel && <button className="plain" onClick={() => setNotice("")}>Dismiss</button>}
+        </div>
       </div>}
-      {!channel ? busy ? <p role="status">Finding experts…</p> :
+      {!channel ? busy ? <p className="loading-status" role="status">Finding experts…</p> :
         <button className="secondary" onClick={() => connect(rail)}>Retry</button> :
         !session ? <DiscoveryScreen experts={expertList} expertId={expertId} busy={!!busy}
           onAll={home}
@@ -198,12 +223,12 @@ export function App() {
           onCancel={() => change("cancel", () => pulseApi.cancelHold(rail, session.id))}
           onStart={() => change("start", () => pulseApi.joinStart(rail, session.id))} />
         : active ? <LiveRoomScreen session={session} busy={busy} blocked={blocked}
+          onDirtyChange={setRoomDirty}
           onTick={() => change("tick", () => pulseApi.tickSlice(rail, session.id, session.slices.length + 1))}
           onPause={pause => change("pause", () => pulseApi.heartbeat(rail, session.id, {
             role: "learner", disconnect: pause, reconnect: !pause,
           }))}
           onSpeed={speed => change("speed", () => pulseApi.setSpeed(rail, session.id, speed))}
-          onEnd={() => change("end", () => pulseApi.endSession(rail, session.id, { endedBy: "learner" }))}
           onChat={(sender, text) => edit("chat", () => pulseApi.postChat(rail, session.id, { sender, text }))}
           onSave={content => edit("scratchpad", () => pulseApi.updateScratchpad(rail, session.id, content))} />
         : <ReceiptScreen session={session} rail={rail} onHome={home} />}

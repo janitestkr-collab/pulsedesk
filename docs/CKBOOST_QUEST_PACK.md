@@ -1,6 +1,6 @@
 # PulseDesk / CKBoost answers
 
-[Campaign](https://ckboost.netlify.app/campaign/0x279c0e333974713deec12ddb210bb787ae07ae54b884cbc141d26fe9f03ca450) · [Project](https://github.com/janitestkr-collab/pulsedesk) · [Hosted sandbox](https://pulsedesk.quiet-ledger-27a12e8884b5.workers.dev/) · [Pitch deck](PulseDesk-Pitch-Deck.pdf) · [Recording](https://youtu.be/_CvFdjhtriA) · [Two-node evidence](live-bridge-e2e-proof.json)
+[Campaign](https://ckboost.netlify.app/campaign/0x279c0e333974713deec12ddb210bb787ae07ae54b884cbc141d26fe9f03ca450) · [Project](https://github.com/janitestkr-collab/pulsedesk) · [Hosted sandbox](https://pulsedesk.quiet-ledger-27a12e8884b5.workers.dev/) · [Pitch deck](PulseDesk-Pitch-Deck.pdf) · [Walkthrough](https://youtu.be/n0B5GnFjqkc) · [Two-node evidence](live-bridge-e2e-proof.json)
 
 The public sandbox simulates payments. The original video shows a local Fiber bridge on Pudge testnet. Only local fixtures have exercised the hosted LSP adapter.
 
@@ -82,11 +82,11 @@ PulseDesk lets independent tutors offer short practice sessions through a bookin
 
 ### 2. Demo video
 
-[Watch the 1:48 walkthrough](https://youtu.be/_CvFdjhtriA) or [open the original MP4](https://github.com/janitestkr-collab/pulsedesk/releases/download/v1.0.0/demo-pulsedesk.mp4).
+[Watch the 1:15 live walkthrough](https://youtu.be/n0B5GnFjqkc).
 
-At 0:29 the learner reserves $1.50 with a Fiber hold invoice and cancels at 0:38. Joining a new session at 0:52 settles the opening payment. Two $0.30 payments bring the total to $2.10. Watch the meter pause at 1:08, the receipt at 1:15 and the channel activity at 1:26.
+At 0:06 the learner picks Dina Kusuma and locks a 1-minute / $2.10 hard spending cap. At 0:20 reserving the $1.50 opening hold and cancelling before joining returns 100% with $0 no-show fee. At 0:32 the live 30-second meter contrasts a standalone $0.50 card charge (62.9% fee) and stops automatically at $2.10 after two $0.30 intervals. At 0:49 ending the session issues a portable Ed25519 receipt that verifies 5/5 in the browser, flags a 1-cent tamper test, and opens Technical Details showing the recorded two-node Pudge Testnet run averaging 81.2 ms.
 
-This earlier interface used two local Pudge testnet nodes. The tutor, chat and connection drop were scripted. The timer ran faster and dollar amounts represented testnet CKB. The old card example was below Stripe’s USD minimum. The savings estimate was hypothetical and the timings reflect one run. See the [updated comparison and measurements](https://github.com/janitestkr-collab/pulsedesk/blob/main/docs/PulseDesk-Pitch-Deck.pdf).
+See also the [archived 1:48 local-bridge recording](https://youtu.be/_CvFdjhtriA) and the [updated pitch deck](https://github.com/janitestkr-collab/pulsedesk/blob/main/docs/PulseDesk-Pitch-Deck.pdf).
 
 ### 3. Hosted demo (or interface) and testing instructions
 

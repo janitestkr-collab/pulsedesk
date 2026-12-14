@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowLeft, Check, Link2, ShieldCheck } from "lucide-react";
-import type { ExpertProfile, ExpertWithAffordability } from "@pulsedesk/shared";
+import { CARD_EXAMPLE, type ExpertProfile, type ExpertWithAffordability } from "@pulsedesk/shared";
 import { expertLink, usd } from "../lib/format";
 
 interface Props {
@@ -12,7 +12,10 @@ interface Props {
 }
 
 export function Avatar({ expert }: { expert: ExpertProfile }) {
-  return <span aria-hidden="true" className="avatar" data-person={expert.id}>{expert.avatarInitials}</span>;
+  return <span aria-hidden="true" className="avatar" data-person={expert.id}>
+    <span className="avatar-initials">{expert.avatarInitials}</span>
+    <span className="avatar-dot" />
+  </span>;
 }
 
 function Share({ expert }: { expert: ExpertProfile }) {
@@ -39,7 +42,7 @@ function Share({ expert }: { expert: ExpertProfile }) {
 
 export function DiscoveryScreen({ experts, expertId, onAll, onReview, busy }: Props) {
   const direct = experts.find(e => e.id === expertId);
-  return <section className="directory" data-screen="discover">
+  return <section className="directory stage-enter" data-screen="discover">
     {expertId !== null && <button className="plain back" onClick={onAll}><ArrowLeft aria-hidden="true" /> All experts</button>}
     {expertId !== null && !direct && <p className="notice" role="status">That expert link is unavailable. Choose a sample session below.</p>}
     <div className="intro">
@@ -50,13 +53,16 @@ export function DiscoveryScreen({ experts, expertId, onAll, onReview, busy }: Pr
       {(direct ? [direct] : experts).map(expert => <li className="person" key={expert.id}>
         <Avatar expert={expert} />
         <div className="profile">
-          <h2>{expert.name}</h2>
-          <p>{direct ? expert.languages.join(" / ") : expert.role}</p>
+          <div className="profile-head">
+            <h2>{expert.name}</h2>
+            <span className="live-pill"><span className="live-dot" aria-hidden="true" />Live 1:1</span>
+          </div>
+          <p className="profile-role">{direct ? expert.languages.join(" · ") : expert.role}</p>
           <p className="prompt">{expert.headline}</p>
         </div>
         <div className="price">
-          <strong>{usd(expert.rateUsdPerSlice)}</strong> / 30 sec
-          <span>{usd(expert.openingHoldUsd)} to start</span>
+          <strong>{usd(expert.rateUsdPerSlice)}</strong> <span className="price-unit">/ 30 sec</span>
+          <span className="price-start">{usd(expert.openingHoldUsd)} to start</span>
         </div>
         <div className="actions">
           <button className="primary" disabled={busy || !expert.affordable} onClick={() => onReview(expert)}
@@ -67,6 +73,9 @@ export function DiscoveryScreen({ experts, expertId, onAll, onReview, busy }: Pr
         </div>
       </li>)}
     </ul>
-    <p className="assurance"><ShieldCheck aria-hidden="true" />Cancel before joining and get your full deposit back.</p>
+    <div className="discover-footer">
+      <p className="assurance"><ShieldCheck aria-hidden="true" /><span>Cancel before joining for a <strong className="emerald">$0 no-show fee</strong> and get your full deposit back.</span></p>
+      <p className="fee-callout">Card fee on {usd(CARD_EXAMPLE.amount)}: <strong className="crimson">{CARD_EXAMPLE.percent}% lost</strong></p>
+    </div>
   </section>;
 }

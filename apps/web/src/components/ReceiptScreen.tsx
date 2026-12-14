@@ -53,7 +53,7 @@ function Certificate({ receipt, rail }: { receipt: PortableIncomeReceipt; rail: 
   }
 
   return <section className="certificate sheet">
-    <FileCheck2 className="seal" aria-hidden="true" />
+    <div className="seal-badge"><FileCheck2 className="seal" aria-hidden="true" /></div>
     <h2>Portable income certificate</h2>
     <p>Save the signed demo record for {receipt.expertName}. Its signature covers the amount and session details.</p>
     <p className="muted">The check confirms the record is intact. It can’t establish identity or real income.</p>
@@ -63,7 +63,7 @@ function Certificate({ receipt, rail }: { receipt: PortableIncomeReceipt; rail: 
       <button className="secondary" disabled={!!busy} onClick={() => verify("changed")}>Test a 1¢ change</button>
     </div>
     <div role="status" className="result">
-      {busy ? "Checking…" : verdict && <p className={verdict.success ? "positive" : "warning"}>{verdict.message}</p>}
+      {busy ? <p className="checking">Checking…</p> : verdict && <p className={verdict.success ? "positive seal-reveal" : "warning seal-reveal"}>{verdict.message}</p>}
     </div>
     <details className="import">
       <summary>Check a saved copy</summary>
@@ -85,27 +85,30 @@ export function ReceiptScreen({ session, rail, onHome }: {
   const cert = session.portableReceipt || receipt.portableReceipt;
   const refunded = receipt.outcome === "CANCELLED_REFUNDED";
   const mismatch = refunded && receipt.shannonsLost > 0;
-  return <section className={refunded ? "narrow" : ""} data-screen="receipt">
+  return <section className={(refunded ? "narrow " : "") + "stage-enter"} data-screen="receipt">
     <div className={refunded ? "" : "receipt-grid"}>
       <div className="sheet receipt">
-        <CheckCircle2 className="seal" aria-hidden="true" />
+        <div className="seal-badge seal-reveal"><CheckCircle2 className="seal" aria-hidden="true" /></div>
         <h1>{mismatch ? "Check the refund" : refunded ? "Deposit returned" : "Session receipt"}</h1>
-        <p>{session.expert.name} / {session.expert.role}</p>
+        <p className="receipt-sub">{session.expert.name} · {session.expert.role}</p>
         <dl className="breakdown">
-          {refunded ? <div><dt>{mismatch ? "Original deposit" : "Returned to your budget"}</dt><dd>{usd(receipt.refundedUsd)}</dd></div> : <>
+          {refunded ? <>
+            <div><dt>{mismatch ? "Original deposit" : "Returned to your budget"}</dt><dd className="emerald">{usd(receipt.refundedUsd)}</dd></div>
+            <div><dt>No-show fee</dt><dd className="emerald">$0.00</dd></div>
+          </> : <>
             <div><dt>Opening fee</dt><dd>{usd(receipt.openingHoldUsd)}</dd></div>
             <div><dt>{receipt.streamingSlicesCount} × 30 sec at {usd(session.rateUsdPerSlice)}</dt><dd>{usd(receipt.streamingUsd)}</dd></div>
-            <div><dt>Platform fee (0%)</dt><dd>{usd(receipt.economics.pulsedesk.platformFeeUsd)}</dd></div>
+            <div><dt>Platform fee (0%)</dt><dd className="emerald">{usd(receipt.economics.pulsedesk.platformFeeUsd)}</dd></div>
           </>}
           <div className="total"><dt>Total paid</dt><dd>{usd(receipt.totalPaidUsd)}</dd></div>
         </dl>
-        <p>{mismatch ? "The reservation was cancelled, but the balance is lower than expected. Check technical details before booking again."
-          : refunded ? "You cancelled before joining. No opening fee was charged."
+        <p className="outcome-line">{mismatch ? "The reservation was cancelled, but the balance is lower than expected. Check technical details before booking again."
+          : refunded ? "You cancelled before joining. No opening fee was charged ($0 no-show fee)."
           : session.expert.name + " earned " + usd(receipt.expertInstantNetUsd) + " in the demo."}</p>
         {!refunded && <details className="comparison">
           <summary>Why bill in 30-second steps?</summary>
-          <p>On a separate {usd(CARD_EXAMPLE.amount)} US domestic card payment, Stripe’s 2.9% + $0.30 comes to
-            {" "}${CARD_EXAMPLE.fee.toFixed(4)} ({CARD_EXAMPLE.percent}%) before rounding. This example excludes batching.
+          <p>On a separate {usd(CARD_EXAMPLE.amount)} US domestic card payment, Stripe’s 2.9% + $0.30 comes to{" "}
+            <strong className="crimson">${CARD_EXAMPLE.fee.toFixed(4)} ({CARD_EXAMPLE.percent}%)</strong> before rounding. This example excludes batching.
             No card was charged here.</p>
         </details>}
       </div>
